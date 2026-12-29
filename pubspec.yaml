@@ -1,0 +1,51 @@
+name: kco4p_vpn
+description: XB TUNNEL
+publish_to: 'none'
+version: 2.3.8+1
+
+environment:
+  sdk: '>=3.1.0 <4.0.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_v2ray: ^1.0.10
+  cupertino_icons: ^1.0.8
+  file_picker: ^8.0.7
+  path_provider: ^2.1.4
+  share_plus: ^10.0.2
+  shared_preferences: ^2.2.3
+  encrypt: ^5.0.3
+  flutter_local_notifications: ^17.2.3
+  timezone: ^0.9.4
+  flutter_timezone: ^3.0.1
+  http: ^1.2.2
+  url_launcher: ^6.3.0
+  package_info_plus: ^8.0.2
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^4.0.0
+  flutter_launcher_icons: ^0.14.1
+
+flutter:
+  uses-material-design: true
+
+  assets:
+    - assets/logo_round.png
+    - assets/logo.png
+    - assets/hero_shinobi_full_normal.png
+    - assets/hero_shinobi_full_legend.png
+    - assets/hero_ronin_full_normal.png
+    - assets/hero_ronin_full_legend.png
+
+flutter_launcher_icons:
+  android: true
+  ios: false
+  image_path: "assets/logo_round.png"
+  adaptive_icon_background: "#FFFFFF"
+  adaptive_icon_foreground: "assets/logo_round.png"
+  adaptive_icon_foreground_inset: 16
+  min_sdk_android: 24
+  remove_alpha_ios: true
