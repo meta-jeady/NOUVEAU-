@@ -33,37 +33,51 @@ jobs:
           if [ -f "android/app/src/main/AndroidManifest.xml" ]; then
             cp android/app/src/main/AndroidManifest.xml /tmp/AndroidManifest.xml.bak
           fi
+          if [ -f "android/app/src/main/res/values/colors.xml" ]; then
+            cp android/app/src/main/res/values/colors.xml /tmp/colors.xml.bak
+          fi
+          if [ -f "android/app/src/main/res/drawable/ic_stat_shield.xml" ]; then
+            cp android/app/src/main/res/drawable/ic_stat_shield.xml /tmp/ic_stat_shield.xml.bak
+          fi
           rm -rf android
           flutter create . --org com.kco4p --project-name kco4p_vpn --platforms=android
           if [ -f "/tmp/AndroidManifest.xml.bak" ]; then
             cp /tmp/AndroidManifest.xml.bak android/app/src/main/AndroidManifest.xml
           fi
 
-          # Recréer colors.xml et ic_stat_shield.xml
+          # Restaurer colors.xml et ic_stat_shield.xml du dépôt (fallback si absents)
           mkdir -p android/app/src/main/res/values
           mkdir -p android/app/src/main/res/drawable
 
-          cat > android/app/src/main/res/values/colors.xml << 'EOF'
+          if [ -f "/tmp/colors.xml.bak" ]; then
+            cp /tmp/colors.xml.bak android/app/src/main/res/values/colors.xml
+          else
+            cat > android/app/src/main/res/values/colors.xml << 'EOF'
           <?xml version="1.0" encoding="utf-8"?>
           <resources>
-              <color name="orange_vpn_accent">#FF7900</color>
+              <color name="orange_vpn_accent">#2563EB</color>
               <color name="ic_launcher_background">#FFFFFF</color>
           </resources>
           EOF
+          fi
 
-          cat > android/app/src/main/res/drawable/ic_stat_shield.xml << 'EOF'
+          if [ -f "/tmp/ic_stat_shield.xml.bak" ]; then
+            cp /tmp/ic_stat_shield.xml.bak android/app/src/main/res/drawable/ic_stat_shield.xml
+          else
+            cat > android/app/src/main/res/drawable/ic_stat_shield.xml << 'EOF'
           <?xml version="1.0" encoding="utf-8"?>
           <vector xmlns:android="http://schemas.android.com/apk/res/android"
               android:width="24dp"
               android:height="24dp"
               android:viewportWidth="24"
-              android:viewportHeight="24"
-              android:tint="#FFFFFF">
+              android:viewportHeight="24">
               <path
-                  android:fillColor="@android:color/white"
-                  android:pathData="M12,1L3,5v6c0,5.55 3.84,10.74 9,12 5.16,-1.26 9,-6.45 9,-12V5l-9,-4z"/>
+                  android:fillColor="#FFFFFFFF"
+                  android:fillType="evenOdd"
+                  android:pathData="M12,1.5L3.5,5.2v6.15c0,5.25 3.62,10.12 8.5,11.35 4.88,-1.23 8.5,-6.1 8.5,-11.35V5.2L12,1.5zM10.55,15.6l-3.4,-3.4 1.41,-1.41 1.99,1.99 4.89,-4.89 1.41,1.41 -6.3,6.3z" />
           </vector>
           EOF
+          fi
 
           flutter pub get
 
@@ -195,6 +209,9 @@ jobs:
           for apk in build/app/outputs/flutter-apk/app-universal-release.apk build/app/outputs/flutter-apk/app-arm64-v8a-release.apk build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk; do
             echo "=== Checking $apk ==="
             "$BUILD_TOOLS/aapt2" dump badging "$apk" | grep -E "^package:|^sdkVersion:|^targetSdkVersion:|^application-label:|^application-icon-|^native-code:"
+            "$BUILD_TOOLS/aapt2" dump xmltree --file AndroidManifest.xml "$apk" | grep -E "extractNativeLibs|package=|V2rayVPNService|V2rayProxyOnlyService" || true
+            echo "--- Native libs (.so) ---"
+            unzip -l "$apk" | grep -E "lib/.*\.so$" || { echo "ERROR: Missing native .so libraries in $apk"; exit 1; }
             "$BUILD_TOOLS/apksigner" verify --verbose "$apk" | head -n 15
           done
 
