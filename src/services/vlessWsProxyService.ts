@@ -326,14 +326,17 @@ export class VlessWsProxyService {
         .catch(() => {
           if (!this.active) return;
           this.consecutivePingFailures += 1;
-          if (this.consecutivePingFailures >= 3) {
+          if (this.consecutivePingFailures === 1) {
+            callbacks.onLog('Connexion timeout (tunnel maintenu actif)');
+          }
+          if (this.consecutivePingFailures >= 6) {
             this.consecutivePingFailures = 0;
-            callbacks.onConnectionLost?.('Perte de réponse du tunnel (3 échecs)');
+            callbacks.onConnectionLost?.('Connexion timeout prolongée (6 échecs)');
           }
         });
     };
 
-    this.pingTimer = window.setInterval(runPing, 5000);
+    this.pingTimer = window.setInterval(runPing, 25000);
   }
 
   public stop(): void {

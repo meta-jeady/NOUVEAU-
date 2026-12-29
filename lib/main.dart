@@ -2791,7 +2791,7 @@ class _HomeScreenState extends State<HomeScreen>
   void _startV2RayHealthMonitor() {
     _stopV2RayHealthMonitor();
     _v2rayConsecutiveHealthFailures = 0;
-    _v2rayHealthTimer = Timer.periodic(const Duration(seconds: 20), (_) {
+    _v2rayHealthTimer = Timer.periodic(const Duration(seconds: 25), (_) {
       if (!mounted || !estConnecte || !_userWantsConnected || _isVlessWsProxyMode) {
         return;
       }
@@ -2812,7 +2812,7 @@ class _HomeScreenState extends State<HomeScreen>
     try {
       final resp = await http
           .get(Uri.parse('http://connectivitycheck.gstatic.com/generate_204'))
-          .timeout(const Duration(seconds: 5));
+          .timeout(const Duration(seconds: 10));
       if (resp.statusCode == 204 || resp.statusCode == 200) {
         _v2rayConsecutiveHealthFailures = 0;
       } else {
@@ -2820,6 +2820,9 @@ class _HomeScreenState extends State<HomeScreen>
       }
     } catch (_) {
       _v2rayConsecutiveHealthFailures++;
+      if (mounted && estConnecte && _v2rayConsecutiveHealthFailures == 1) {
+        addLog("Connexion timeout (tunnel maintenu actif)");
+      }
     } finally {
       _v2rayHealthInFlight = false;
     }
@@ -2828,10 +2831,10 @@ class _HomeScreenState extends State<HomeScreen>
         estConnecte &&
         _userWantsConnected &&
         autoReconnect &&
-        _v2rayConsecutiveHealthFailures >= 3) {
+        _v2rayConsecutiveHealthFailures >= 6) {
       _v2rayConsecutiveHealthFailures = 0;
       _handleUnexpectedTunnelLoss(
-        "Tunnel sans réponse (3 échecs) — reconnexion automatique...",
+        "Connexion timeout prolongée — reconnexion automatique...",
         forceRestart: true,
       );
     }
@@ -2858,10 +2861,10 @@ class _HomeScreenState extends State<HomeScreen>
     json['policy'] = {
       'levels': {
         '0': {
-          'handshake': 4,
+          'handshake': 15,
           'connIdle': 300,
-          'uplinkOnly': 1,
-          'downlinkOnly': 2,
+          'uplinkOnly': 5,
+          'downlinkOnly': 5,
           'bufferSize': 512,
         },
       },
@@ -3546,7 +3549,7 @@ class _HomeScreenState extends State<HomeScreen>
         onConnectionLost: (reason) =>
             _handleUnexpectedTunnelLoss(reason, forceRestart: true),
         dnsServer: dnsServer,
-        connectTimeout: const Duration(seconds: 8),
+        connectTimeout: const Duration(seconds: 15),
       );
       if (!mounted || !_userWantsConnected) {
         await VlessWsProxyService.instance.stop();
@@ -3564,7 +3567,7 @@ class _HomeScreenState extends State<HomeScreen>
         return;
       }
 
-      _startingV2RayUntil = DateTime.now().add(const Duration(seconds: 12));
+      _startingV2RayUntil = DateTime.now().add(const Duration(seconds: 15));
       await v2ray.startV2Ray(
         remark: notificationName,
         config: xrayJson,

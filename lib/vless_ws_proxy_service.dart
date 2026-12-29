@@ -352,17 +352,23 @@ class VlessWsProxyService {
   static const Duration _dnsCacheTtl = Duration(minutes: 5);
 
   // Socket TLS pré-établi lors de prepareAndStart() afin d'être réutilisé
-  // immédiatement par la première connexion Xray (zéro handshake gaspillé).
+  // immédiatement par la première connexion Xray (uniquement s'il est récent).
   RawSecureSocket? _preWarmedTls;
   StreamSubscription<RawSocketEvent>? _preWarmedSub;
+  DateTime? _preWarmedAt;
   bool _preWarmedClosed = false;
   final BytesBuilder _preWarmedEarlyBytes = BytesBuilder(copy: false);
+  DateTime _lastAnyDataAt = DateTime.fromMillisecondsSinceEpoch(0);
 
+  static const Duration _preWarmedMaxAge = Duration(seconds: 4);
   static const int _maxConcurrentRelays = 128;
-  static const Duration _minEvictIdle = Duration(seconds: 15);
-  static const Duration _relayIdleTimeout = Duration(seconds: 120);
+  static const Duration _minEvictIdle = Duration(seconds: 10);
+  static const Duration _relayIdleTimeout = Duration(seconds: 75);
   static const int _maxPendingWriteBytes = 1024 * 1024;
-  static const int _maxConsecutivePingFailuresBeforeReconnect = 3;
+  static const int _maxConsecutivePingFailuresBeforeReconnect = 6;
+  static const Duration _activeTrafficGraceWindow = Duration(seconds: 30);
+  static const Duration _streamConnectTimeout = Duration(seconds: 15);
+  static const int _maxStreamConnectAttempts = 4;
 
   bool get isRunning => _isRunning;
   int? get localRelayPort => _localRelayPort;
@@ -395,7 +401,7 @@ class VlessWsProxyService {
 
   void _startWatchdog() {
     _watchdogTimer?.cancel();
-    _watchdogTimer = Timer.periodic(const Duration(seconds: 15), (_) {
+    _watchdogTimer = Timer.periodic(const Duration(seconds: 10), (_) {
       if (!_isRunning) return;
       _purgeIdleRelays(_relayIdleTimeout);
     });
@@ -458,7 +464,7 @@ class VlessWsProxyService {
     String dnsServer = '1.1.1.1',
     int preferredHttpPort = 10809,
     int preferredSocksPort = 10808,
-    Duration connectTimeout = const Duration(seconds: 8),
+    Duration connectTimeout = const Duration(seconds: 15),
   }) async {
     await stop();
     _onLog = onLog;
@@ -468,6 +474,7 @@ class VlessWsProxyService {
     _pingInFlight = false;
     _consecutivePingFailures = 0;
     _rateLimitUntil = DateTime.fromMillisecondsSinceEpoch(0);
+    _lastAnyDataAt = DateTime.now();
 
     final validationError = config.validate();
     if (validationError != null) {
@@ -481,18 +488,23 @@ class VlessWsProxyService {
     final wsPath = config.normalizedPath;
     final cleanUuid = config.uuid.trim();
 
-    // 1. Établit UNE SEULE connexion TCP -> Payload -> 200 OK -> TLS(SNI)
-    //    et la garde vivante pour la première connexion WebSocket/VLESS de Xray
-    //    (sans envoyer de fausse sonde VLESS ni gaspiller un slot proxy).
+    // 1. Pré-chauffe rapide (non bloquante comme DarkTunnel) : si le serveur
+    //    est lent ou renvoie un timeout temporaire, on démarre quand même le
+    //    relais local et le TUN VPN afin que les connexions passent dès que
+    //    le serveur répond.
     RawSocket? probeRaw;
     RawSecureSocket? probeTls;
+    final Duration softProbeTimeout =
+        connectTimeout > const Duration(seconds: 6)
+            ? const Duration(seconds: 6)
+            : connectTimeout;
     try {
       onLog('Connexion au serveur...');
       final resolvedProxy = await _resolveProxyTarget(proxy.host);
       probeRaw = await RawSocket.connect(
         resolvedProxy,
         proxy.port,
-        timeout: connectTimeout,
+        timeout: softProbeTimeout,
       );
       try {
         probeRaw.setOption(SocketOption.tcpNoDelay, true);
@@ -503,7 +515,7 @@ class VlessWsProxyService {
         config,
         target.host,
         target.port,
-        timeout: connectTimeout,
+        timeout: softProbeTimeout,
       );
 
       final effectiveTlsSni = sni.isNotEmpty
@@ -512,7 +524,7 @@ class VlessWsProxyService {
       final upgraded = await _waitForHttp200AndUpgradeTls(
         rawSocket: probeRaw,
         sni: effectiveTlsSni,
-        timeout: connectTimeout,
+        timeout: softProbeTimeout,
       );
       probeRaw = null; // Désormais géré par probeTls
       probeTls = upgraded.tlsSocket;
@@ -529,32 +541,47 @@ class VlessWsProxyService {
         probeRaw?.shutdown(SocketDirection.both);
         probeRaw?.close();
       } catch (_) {}
-      rethrow;
+      probeTls = null;
+      probeRaw = null;
+      // Mode résilient DarkTunnel : même en cas de timeout initial, on garde
+      // le VPN actif et chaque flux Xray se reconnectera automatiquement.
+      final errMsg = e.toString();
+      if (errMsg.toLowerCase().contains('timeout')) {
+        onLog('Connexion timeout — tunnel maintenu actif, reconnexion en cours...');
+      } else {
+        onLog('Serveur lent — maintien du tunnel actif...');
+      }
     }
 
-    // Conserve ce socket TLS propre et surveille seulement sa fermeture.
-    final warmedTls = probeTls;
+    // Conserve ce socket TLS uniquement s'il a réussi et reste frais (< 4s).
     _preWarmedClosed = false;
     _preWarmedEarlyBytes.clear();
-    _preWarmedTls = warmedTls;
-    _activeUpstreamSockets.add(warmedTls);
-    _preWarmedSub = warmedTls.listen(
-      (RawSocketEvent event) {
-        if (event == RawSocketEvent.read) {
-          while (true) {
-            final chunk = warmedTls.read();
-            if (chunk == null || chunk.isEmpty) break;
-            _preWarmedEarlyBytes.add(chunk);
+    _preWarmedTls = null;
+    _preWarmedSub = null;
+    _preWarmedAt = null;
+    if (probeTls != null) {
+      final warmedTls = probeTls;
+      _preWarmedTls = warmedTls;
+      _preWarmedAt = DateTime.now();
+      _activeUpstreamSockets.add(warmedTls);
+      _preWarmedSub = warmedTls.listen(
+        (RawSocketEvent event) {
+          if (event == RawSocketEvent.read) {
+            while (true) {
+              final chunk = warmedTls.read();
+              if (chunk == null || chunk.isEmpty) break;
+              _preWarmedEarlyBytes.add(chunk);
+            }
+          } else if (event == RawSocketEvent.readClosed ||
+              event == RawSocketEvent.closed) {
+            _preWarmedClosed = true;
           }
-        } else if (event == RawSocketEvent.readClosed ||
-            event == RawSocketEvent.closed) {
-          _preWarmedClosed = true;
-        }
-      },
-      onError: (_) => _preWarmedClosed = true,
-      onDone: () => _preWarmedClosed = true,
-      cancelOnError: true,
-    );
+        },
+        onError: (_) => _preWarmedClosed = true,
+        onDone: () => _preWarmedClosed = true,
+        cancelOnError: true,
+      );
+    }
 
     // 2. Relais TCP loopback branché directement sous Xray/V2Ray (WS + VLESS + TUN).
     _localRelay = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
@@ -632,10 +659,10 @@ class VlessWsProxyService {
       'policy': {
         'levels': {
           '0': {
-            'handshake': 4,
+            'handshake': 15,
             'connIdle': 300,
-            'uplinkOnly': 1,
-            'downlinkOnly': 2,
+            'uplinkOnly': 5,
+            'downlinkOnly': 5,
             'bufferSize': 512,
           },
         },
@@ -738,8 +765,9 @@ class VlessWsProxyService {
     return jsonEncode(cfg);
   }
 
-  /// Démarre le HTTP Ping périodique toutes les 18 secondes afin de surveiller
-  /// le tunnel réel et déclencher la reconnexion automatique en cas de perte.
+  /// Démarre le HTTP Ping périodique tolérant (façon DarkTunnel) :
+  /// ne coupe JAMAIS un tunnel qui transfère encore du trafic réel et loggue
+  /// simplement « Connexion timeout » sur les serveurs lents.
   void startHttpPing({
     required void Function(String message) onLog,
     void Function(String reason)? onConnectionLost,
@@ -751,7 +779,7 @@ class VlessWsProxyService {
     _pingTimer?.cancel();
     _consecutivePingFailures = 0;
     _connectionLostNotified = false;
-    _pingTimer = Timer.periodic(const Duration(seconds: 18), (_) {
+    _pingTimer = Timer.periodic(const Duration(seconds: 25), (_) {
       if (!_isRunning) return;
       unawaited(_executeSingleHttpPing(onLog: onLog, pingUrl: pingUrl));
     });
@@ -767,26 +795,35 @@ class VlessWsProxyService {
     HttpClient? client;
     try {
       client = HttpClient();
-      client.connectionTimeout = const Duration(seconds: 5);
+      client.connectionTimeout = const Duration(seconds: 10);
       client.findProxy = (_) => 'PROXY 127.0.0.1:$_localHttpPort';
       final req = await client.getUrl(Uri.parse(pingUrl)).timeout(
-            const Duration(seconds: 5),
+            const Duration(seconds: 10),
           );
       req.headers.set(HttpHeaders.connectionHeader, 'close');
-      final resp = await req.close().timeout(const Duration(seconds: 5));
+      final resp = await req.close().timeout(const Duration(seconds: 10));
       await resp.drain<void>();
       sw.stop();
       _consecutivePingFailures = 0;
       _connectionLostNotified = false;
+      _lastAnyDataAt = DateTime.now();
       if (_isRunning) {
         onLog('Ping: ${sw.elapsedMilliseconds} ms');
       }
     } catch (_) {
       sw.stop();
-      _consecutivePingFailures++;
       if (!_isRunning) return;
+      // Si du trafic réel passe encore à travers un relais, on ignore le timeout
+      // du ping exactement comme DarkTunnel (ne jamais couper un tunnel vivant).
+      if (DateTime.now().difference(_lastAnyDataAt) < _activeTrafficGraceWindow) {
+        _consecutivePingFailures = 0;
+        _connectionLostNotified = false;
+        return;
+      }
+      _consecutivePingFailures++;
+      _logRelayError('Connexion timeout (tunnel maintenu actif)');
       if (_consecutivePingFailures == 2) {
-        final closedCount = _purgeIdleRelays(const Duration(seconds: 30));
+        final closedCount = _purgeIdleRelays(const Duration(seconds: 25));
         if (closedCount > 0) {
           onLog('Auto-récupération : $closedCount connexion(s) inactive(s) libérée(s)');
         }
@@ -795,7 +832,7 @@ class VlessWsProxyService {
         _connectionLostNotified = true;
         final cb = _onConnectionLost;
         if (cb != null) {
-          cb('Perte de réponse du tunnel ($_consecutivePingFailures échecs)');
+          cb('Connexion timeout prolongée ($_consecutivePingFailures échecs sans trafic)');
         }
       }
     } finally {
@@ -887,16 +924,22 @@ class VlessWsProxyService {
       if (_preWarmedTls != null) {
         final candidateTls = _preWarmedTls!;
         final candidateSub = _preWarmedSub;
+        final warmedAt = _preWarmedAt;
         final wasClosed = _preWarmedClosed;
+        final isFresh = warmedAt != null &&
+            DateTime.now().difference(warmedAt) < _preWarmedMaxAge;
         final early = _preWarmedEarlyBytes.takeBytes();
         _preWarmedTls = null;
         _preWarmedSub = null;
+        _preWarmedAt = null;
         _preWarmedClosed = false;
-        if (!wasClosed && candidateSub != null) {
+        if (!wasClosed && isFresh && candidateSub != null) {
           establishedTls = candidateTls;
           reusedSub = candidateSub;
           if (early.isNotEmpty) earlyServerBytes = early;
-          relayEntry.lastActivity = DateTime.now();
+          final now = DateTime.now();
+          relayEntry.lastActivity = now;
+          _lastAnyDataAt = now;
         } else {
           _activeUpstreamSockets.remove(candidateTls);
           try {
@@ -909,10 +952,10 @@ class VlessWsProxyService {
         }
       }
 
-      // 2) Sinon ouvre une nouvelle connexion proxy en parallèle (zéro latence
-      //    artificielle hors rate-limit 429) avec DNS en cache
+      // 2) Sinon ouvre une nouvelle connexion proxy en parallèle avec DNS en
+      //    cache, 4 tentatives et timeouts de 15s (tolérant aux serveurs lents).
       if (establishedTls == null) {
-        for (int attempt = 0; attempt < 3; attempt++) {
+        for (int attempt = 0; attempt < _maxStreamConnectAttempts; attempt++) {
           if (!_isRunning || closed) {
             cleanup();
             return;
@@ -929,7 +972,7 @@ class VlessWsProxyService {
             candidateRaw = await RawSocket.connect(
               resolvedProxy,
               proxy.port,
-              timeout: const Duration(seconds: 10),
+              timeout: _streamConnectTimeout,
             );
             try {
               candidateRaw.setOption(SocketOption.tcpNoDelay, true);
@@ -942,7 +985,7 @@ class VlessWsProxyService {
               config,
               target.host,
               target.port,
-              timeout: const Duration(seconds: 10),
+              timeout: _streamConnectTimeout,
             );
 
             final effectiveTlsSni = sni.isNotEmpty
@@ -953,12 +996,14 @@ class VlessWsProxyService {
             final upgraded = await _waitForHttp200AndUpgradeTls(
               rawSocket: candidateRaw,
               sni: effectiveTlsSni,
-              timeout: const Duration(seconds: 10),
+              timeout: _streamConnectTimeout,
             );
             _activeUpstreamSockets.remove(candidateRaw);
             rawUpstream = null;
             establishedTls = upgraded.tlsSocket;
-            relayEntry.lastActivity = DateTime.now();
+            final now = DateTime.now();
+            relayEntry.lastActivity = now;
+            _lastAnyDataAt = now;
             break;
           } catch (err) {
             if (err is SocketException) {
@@ -972,8 +1017,11 @@ class VlessWsProxyService {
               } catch (_) {}
               rawUpstream = null;
             }
+            // Libère immédiatement les relais zombies pour ouvrir un slot proxy.
+            _purgeIdleRelays(const Duration(seconds: 20));
             final errText = err.toString();
             final isRateLimited = errText.contains('429');
+            final isTimeout = errText.toLowerCase().contains('timeout');
             if (isRateLimited) {
               final cooldown = Duration(milliseconds: 900 + attempt * 700);
               final candidateUntil = DateTime.now().add(cooldown);
@@ -983,17 +1031,23 @@ class VlessWsProxyService {
               _logRelayError(
                 'Serveur occupé (429), nouvelle tentative dans ${cooldown.inMilliseconds} ms...',
               );
+            } else if (isTimeout) {
+              _logRelayError('Connexion timeout — nouvelle tentative...');
             }
-            final canRetry = attempt < 2 && _isRunning && !closed;
+            final canRetry =
+                attempt < (_maxStreamConnectAttempts - 1) && _isRunning && !closed;
             if (canRetry) {
               if (!isRateLimited) {
+                const retryDelaysMs = [120, 280, 550];
                 await Future<void>.delayed(
-                  Duration(milliseconds: 120 * (attempt + 1)),
+                  Duration(milliseconds: retryDelaysMs[attempt.clamp(0, 2)]),
                 );
               }
               continue;
             }
-            _logRelayError('Relais interrompu: $errText');
+            if (!isTimeout) {
+              _logRelayError('Relais interrompu: $errText');
+            }
             rethrow;
           }
         }
@@ -1015,10 +1069,15 @@ class VlessWsProxyService {
       bool serverHalfClosed = false;
       bool tlsWriteShutdownSent = false;
 
+      DateTime lastWriteProgressAt = DateTime.now();
+
       void resetWriteStallTimer() {
         writeStallTimer?.cancel();
-        writeStallTimer = Timer(const Duration(seconds: 15), () {
-          if (!closed && pendingBytes > 0) {
+        writeStallTimer = Timer(const Duration(seconds: 45), () {
+          if (!closed &&
+              pendingBytes > 0 &&
+              DateTime.now().difference(lastWriteProgressAt) >=
+                  const Duration(seconds: 45)) {
             cleanup();
           }
         });
@@ -1048,7 +1107,10 @@ class VlessWsProxyService {
           try {
             final written = activeTls.write(current, pendingOffset, remaining);
             if (written > 0) {
-              relayEntry.lastActivity = DateTime.now();
+              final now = DateTime.now();
+              relayEntry.lastActivity = now;
+              _lastAnyDataAt = now;
+              lastWriteProgressAt = now;
               pendingOffset += written;
               pendingBytes -= written;
               if (pendingOffset >= current.length) {
@@ -1095,7 +1157,9 @@ class VlessWsProxyService {
               clientSub?.isPaused == false) {
             clientSub?.pause();
           }
-          resetWriteStallTimer();
+          if (writeStallTimer == null) {
+            resetWriteStallTimer();
+          }
         }
       }
 
@@ -1109,7 +1173,9 @@ class VlessWsProxyService {
             return;
           }
           if (chunk == null || chunk.isEmpty) break;
-          relayEntry.lastActivity = DateTime.now();
+          final now = DateTime.now();
+          relayEntry.lastActivity = now;
+          _lastAnyDataAt = now;
           try {
             clientSocket.add(chunk);
           } catch (_) {
@@ -1210,6 +1276,7 @@ class VlessWsProxyService {
     final preTls = _preWarmedTls;
     _preWarmedSub = null;
     _preWarmedTls = null;
+    _preWarmedAt = null;
     _preWarmedClosed = false;
     _preWarmedEarlyBytes.clear();
     if (preSub != null) {
