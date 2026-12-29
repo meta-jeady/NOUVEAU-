@@ -216,147 +216,53 @@ class OrangeVpnApp extends StatefulWidget {
 }
 
 class _OrangeVpnAppState extends State<OrangeVpnApp> {
-  // 0 = Thème Clair, 1 = Thème Bleu Nuit, 2 = Vortex Noir & Blanc (défaut)
-  int _themeMode = 2;
+  // Thème unique : Bleu Ciel Pro
+  static const int _themeMode = 1;
 
   @override
   void initState() {
     super.initState();
-    _loadTheme();
-  }
-
-  Future<void> _loadTheme() async {
-    final p = await SharedPreferences.getInstance();
-    final saved = p.getInt('themeMode');
-    if (mounted && (saved == 0 || saved == 1 || saved == 2)) {
-      setState(() => _themeMode = saved!);
-    }
-  }
-
-  Future<void> _changeTheme(int mode) async {
-    final p = await SharedPreferences.getInstance();
-    await p.setInt('themeMode', mode);
-    if (mounted) {
-      setState(() => _themeMode = mode);
-    }
   }
 
   @override
   Widget build(BuildContext context) {
-    final whiteTheme = ThemeData(
-      useMaterial3: true,
-      brightness: Brightness.light,
-      scaffoldBackgroundColor: const Color(0xFFF4F7FB),
-      colorScheme: ColorScheme.fromSeed(
-        seedColor: const Color(0xFF2563EB),
-        brightness: Brightness.light,
-        primary: const Color(0xFF2563EB),
-        secondary: const Color(0xFF10B981),
-        surface: Colors.white,
-      ),
-      appBarTheme: const AppBarTheme(
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        scrolledUnderElevation: 0,
-        foregroundColor: Color(0xFF0F172A),
-      ),
-      dialogTheme: DialogThemeData(
-        backgroundColor: Colors.white,
-        surfaceTintColor: Colors.transparent,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(24),
-          side: const BorderSide(color: Color(0xFFE2E8F0)),
-        ),
-      ),
-      dividerTheme: const DividerThemeData(
-        color: Color(0xFFE2E8F0),
-        thickness: 0.7,
-      ),
-      snackBarTheme: SnackBarThemeData(
-        behavior: SnackBarBehavior.floating,
-        backgroundColor: const Color(0xFF111A2E),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-        contentTextStyle: const TextStyle(color: Colors.white, fontWeight: FontWeight.w500),
-      ),
-    );
-
-    final blueTheme = ThemeData(
+    final skyBlueTheme = ThemeData(
       useMaterial3: true,
       brightness: Brightness.dark,
-      scaffoldBackgroundColor: const Color(0xFF0B1120),
+      scaffoldBackgroundColor: const Color(0xFF021A2B),
       colorScheme: ColorScheme.fromSeed(
-        seedColor: const Color(0xFF2563EB),
+        seedColor: const Color(0xFF0EA5E9),
         brightness: Brightness.dark,
-        primary: const Color(0xFF3B82F6),
+        primary: const Color(0xFF38BDF8),
         secondary: const Color(0xFF10B981),
-        surface: const Color(0xFF111A2E),
+        surface: const Color(0xFF062940),
       ),
       appBarTheme: const AppBarTheme(
         backgroundColor: Colors.transparent,
         elevation: 0,
         scrolledUnderElevation: 0,
-        foregroundColor: Colors.white,
+        foregroundColor: Color(0xFFF0F9FF),
       ),
       dialogTheme: DialogThemeData(
-        backgroundColor: const Color(0xFF111A2E),
+        backgroundColor: const Color(0xFF062940),
         surfaceTintColor: Colors.transparent,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(24),
-          side: const BorderSide(color: Color(0xFF1E2D4A)),
+          side: const BorderSide(color: Color(0xFF145B7A)),
         ),
       ),
       dividerTheme: const DividerThemeData(
-        color: Color(0xFF1E2D4A),
+        color: Color(0xFF145B7A),
         thickness: 0.7,
       ),
       snackBarTheme: SnackBarThemeData(
         behavior: SnackBarBehavior.floating,
-        backgroundColor: const Color(0xFF18233C),
+        backgroundColor: const Color(0xFF07314D),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(14),
-          side: const BorderSide(color: Color(0xFF2563EB)),
+          side: const BorderSide(color: Color(0xFF38BDF8)),
         ),
-        contentTextStyle: const TextStyle(color: Colors.white, fontWeight: FontWeight.w500),
-      ),
-    );
-
-    final vortexTheme = ThemeData(
-      useMaterial3: true,
-      brightness: Brightness.dark,
-      scaffoldBackgroundColor: const Color(0xFF050505),
-      colorScheme: ColorScheme.fromSeed(
-        seedColor: const Color(0xFFFFFFFF),
-        brightness: Brightness.dark,
-        primary: const Color(0xFFFFFFFF),
-        secondary: const Color(0xFF10B981),
-        surface: const Color(0xFF0E0E0E),
-      ),
-      appBarTheme: const AppBarTheme(
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        scrolledUnderElevation: 0,
-        foregroundColor: Colors.white,
-      ),
-      dialogTheme: DialogThemeData(
-        backgroundColor: const Color(0xFF0E0E0E),
-        surfaceTintColor: Colors.transparent,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(24),
-          side: const BorderSide(color: Color(0xFF262626)),
-        ),
-      ),
-      dividerTheme: const DividerThemeData(
-        color: Color(0xFF262626),
-        thickness: 0.7,
-      ),
-      snackBarTheme: SnackBarThemeData(
-        behavior: SnackBarBehavior.floating,
-        backgroundColor: const Color(0xFF141414),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(14),
-          side: const BorderSide(color: Color(0xFFFFFFFF)),
-        ),
-        contentTextStyle: const TextStyle(color: Colors.white, fontWeight: FontWeight.w500),
+        contentTextStyle: const TextStyle(color: Color(0xFFF0F9FF), fontWeight: FontWeight.w500),
       ),
     );
 
@@ -364,17 +270,17 @@ class _OrangeVpnAppState extends State<OrangeVpnApp> {
       navigatorKey: navigatorKey,
       title: 'XB TUNNEL',
       debugShowCheckedModeBanner: false,
-      theme: _themeMode == 2
-          ? vortexTheme
-          : (_themeMode == 1 ? blueTheme : whiteTheme),
-      themeMode: ThemeMode.light,
-      home: HomeScreen(
+      theme: skyBlueTheme,
+      themeMode: ThemeMode.dark,
+      home: const HomeScreen(
         themeMode: _themeMode,
-        onThemeChanged: _changeTheme,
+        onThemeChanged: _noopThemeChanged,
       ),
     );
   }
 }
+
+void _noopThemeChanged(int _) {}
 
 // ========== AES-256 CHIFFREMENT ==========
 final String _customKey = "orange295425368579".padRight(32, '0');
@@ -630,37 +536,28 @@ class _HomeScreenState extends State<HomeScreen>
     [22, 6],  // 22:06
   ];
 
-  bool get isVortex => widget.themeMode == 2;
-  bool get isBlue => widget.themeMode == 1;
-  bool get isDark => isBlue || isVortex;
-  bool get isLight => !isDark;
+  bool _showStartupSplash = true;
+  double _splashProgress = 0.0;
+  int _splashSecondsLeft = 5;
+  Timer? _splashTimer;
+  String _splashStatus = "Initialisation du moteur VLESS...";
 
-  // Palette Vortex Noir & Blanc / Midnight Slate / Clair
-  Color get bg => isVortex
-      ? const Color(0xFF050505)
-      : (isBlue ? const Color(0xFF0B1120) : const Color(0xFFF4F7FB));
-  Color get card => isVortex
-      ? const Color(0xFF0E0E0E)
-      : (isBlue ? const Color(0xFF111A2E) : Colors.white);
-  Color get surface => isVortex
-      ? const Color(0xFF171717)
-      : (isBlue ? const Color(0xFF18233C) : const Color(0xFFEEF2F7));
-  Color get text => isVortex
-      ? const Color(0xFFFFFFFF)
-      : (isBlue ? const Color(0xFFF1F5F9) : const Color(0xFF0F172A));
-  Color get text2 => isVortex
-      ? const Color(0xFFA1A1AA)
-      : (isBlue ? const Color(0xFF94A3B8) : const Color(0xFF475569));
-  Color get text3 => isVortex
-      ? const Color(0xFF71717A)
-      : const Color(0xFF64748B);
-  Color get border => isVortex
-      ? const Color(0xFF262626)
-      : (isBlue ? const Color(0xFF1E2D4A) : const Color(0xFFE2E8F0));
-  Color get orangeAccent =>
-      isVortex ? const Color(0xFFFFFFFF) : const Color(0xFF2563EB);
-  Color get orangeGradientEnd =>
-      isVortex ? const Color(0xFFD4D4D8) : const Color(0xFF1D4ED8);
+  // Thème unique : Bleu Ciel Pro
+  bool get isVortex => false;
+  bool get isBlue => true;
+  bool get isDark => true;
+  bool get isLight => false;
+
+  // Palette Bleu Ciel (Cyan / Ocean Sky Pro)
+  Color get bg => const Color(0xFF021A2B);
+  Color get card => const Color(0xFF062940);
+  Color get surface => const Color(0xFF0B3954);
+  Color get text => const Color(0xFFF0F9FF);
+  Color get text2 => const Color(0xFFBAE6FD);
+  Color get text3 => const Color(0xFF7DD3FC);
+  Color get border => const Color(0xFF145B7A);
+  Color get orangeAccent => const Color(0xFF0EA5E9);
+  Color get orangeGradientEnd => const Color(0xFF0284C7);
   Color get green => const Color(0xFF10B981);
   Color get greenVolt => const Color(0xFF34D399);
   Color get greenDark => const Color(0xFF059669);
@@ -668,8 +565,8 @@ class _HomeScreenState extends State<HomeScreen>
 
   Color get statusColor {
     if (estConnecte) return green;
-    if (enCours) return orangeAccent;
-    return isVortex ? const Color(0xFFE4E4E7) : const Color(0xFF94A3B8);
+    if (enCours) return const Color(0xFF38BDF8);
+    return const Color(0xFF7DD3FC);
   }
 
   @override
@@ -930,14 +827,85 @@ class _HomeScreenState extends State<HomeScreen>
       }
     });
 
-    // Affichage automatique du message de bienvenue + nom obligatoire
+    // Écran de chargement pro au démarrage puis guide d'activation des ID
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      _checkMandatoryUserName();
+      _runStartupSequence();
       _checkForAppUpdate();
       _startBroadcastPolling();
       // Si l'utilisateur a cliqué sur une notification pendant que l'app était fermée
       _showPendingNotificationDialog();
     });
+  }
+
+  static const int _splashTotalSeconds = 5;
+
+  void _runStartupSequence() {
+    if (!mounted) return;
+    _splashTimer?.cancel();
+    int elapsedMs = 0;
+    const totalMs = _splashTotalSeconds * 1000;
+    setState(() {
+      _showStartupSplash = true;
+      _splashProgress = 0.0;
+      _splashSecondsLeft = _splashTotalSeconds;
+      _splashStatus = "Initialisation du moteur VLESS haute vitesse...";
+    });
+
+    _splashTimer = Timer.periodic(const Duration(milliseconds: 500), (timer) {
+      if (!mounted) {
+        timer.cancel();
+        return;
+      }
+      elapsedMs += 500;
+      final progress = (elapsedMs / totalMs).clamp(0.0, 1.0);
+      final remaining = ((totalMs - elapsedMs) / 1000).ceil().clamp(0, _splashTotalSeconds);
+
+      String status;
+      if (progress < 0.18) {
+        status = "Initialisation du moteur VLESS haute vitesse...";
+      } else if (progress < 0.36) {
+        status = "Optimisation des tampons réseau (512 Ko)...";
+      } else if (progress < 0.54) {
+        status = "Préparation de l'empreinte TLS Chrome...";
+      } else if (progress < 0.72) {
+        status = "Vérification de votre ID d'activation...";
+      } else if (progress < 0.88) {
+        status = "Synchronisation sécurisée du profil client...";
+      } else if (progress < 1.0) {
+        status = "Finalisation de l'interface Bleu Ciel...";
+      } else {
+        status = "Prêt — Num dev : 687960259";
+      }
+
+      setState(() {
+        _splashProgress = progress;
+        _splashSecondsLeft = remaining;
+        _splashStatus = status;
+      });
+
+      if (elapsedMs >= totalMs) {
+        timer.cancel();
+        unawaited(_finishStartupSplash());
+      }
+    });
+  }
+
+  Future<void> _finishStartupSplash() async {
+    _splashTimer?.cancel();
+    _splashTimer = null;
+    if (!mounted || !_showStartupSplash) return;
+    setState(() {
+      _showStartupSplash = false;
+      _splashProgress = 1.0;
+      _splashSecondsLeft = 0;
+    });
+
+    final p = await SharedPreferences.getInstance();
+    final welcomeSeen = p.getBool('orange_welcome_seen') ?? false;
+    await _checkMandatoryUserName();
+    if (mounted && (!welcomeSeen || !hasConfig)) {
+      _showWelcomeDialog(canDismissForever: true);
+    }
   }
 
   @override
@@ -966,6 +934,7 @@ class _HomeScreenState extends State<HomeScreen>
     _cancelReconnectTimer();
     _stopV2RayHealthMonitor();
     _clockTimer?.cancel();
+    _splashTimer?.cancel();
     _broadcastPollTimer?.cancel();
     _panelSyncTimer?.cancel();
     unawaited(VlessWsProxyService.instance.stop());
@@ -1062,7 +1031,7 @@ class _HomeScreenState extends State<HomeScreen>
               ),
               const SizedBox(height: 4),
               Text(
-                "Tunnel chiffré haute performance • @kcorp-tech",
+                "Tunnel chiffré haute vitesse • Num dev : 687960259",
                 textAlign: TextAlign.center,
                 style: TextStyle(
                   fontSize: 12,
@@ -2141,12 +2110,12 @@ class _HomeScreenState extends State<HomeScreen>
                     ],
                   ),
                 ),
-                const SizedBox(height: 14),
+                const SizedBox(height: 12),
                 Text(
-                  "Bienvenue sur XB TUNNEL",
+                  "Guide d'activation XB TUNNEL",
                   textAlign: TextAlign.center,
                   style: TextStyle(
-                    fontSize: 20,
+                    fontSize: 19,
                     fontWeight: FontWeight.w800,
                     color: text,
                     letterSpacing: -0.3,
@@ -2154,27 +2123,90 @@ class _HomeScreenState extends State<HomeScreen>
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  "Client réseau chiffré • Propulsé par @kcorp-tech",
+                  "Num dev : 687960259",
                   textAlign: TextAlign.center,
                   style: TextStyle(
                     fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                    color: orangeAccent,
+                    fontWeight: FontWeight.w700,
+                    color: const Color(0xFF38BDF8),
                   ),
                 ),
-                const SizedBox(height: 16),
+                const SizedBox(height: 14),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF042236),
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: const Color(0xFF38BDF8).withOpacity(0.45)),
+                  ),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              "VOTRE ID APPAREIL",
+                              style: TextStyle(
+                                fontSize: 9.5,
+                                fontWeight: FontWeight.w700,
+                                color: text3,
+                                letterSpacing: 0.9,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              installationId.isEmpty ? "OR-XXXX-XXXX" : installationId,
+                              style: const TextStyle(
+                                fontSize: 13.5,
+                                fontWeight: FontWeight.w800,
+                                fontFamily: 'monospace',
+                                color: Color(0xFFF0F9FF),
+                                letterSpacing: 0.6,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      TextButton.icon(
+                        onPressed: _copyInstallationId,
+                        icon: const Icon(Icons.copy_rounded, size: 15, color: Color(0xFF021A2B)),
+                        label: const Text(
+                          "Copier",
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w800,
+                            color: Color(0xFF021A2B),
+                          ),
+                        ),
+                        style: TextButton.styleFrom(
+                          backgroundColor: const Color(0xFF38BDF8),
+                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                          minimumSize: Size.zero,
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 12),
                 Container(
                   width: double.infinity,
                   padding: const EdgeInsets.all(14),
                   decoration: BoxDecoration(
                     color: surface,
                     borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: border),
                   ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        "Démarrage rapide",
+                        "Comment activer votre accès ?",
                         style: TextStyle(
                           fontSize: 12.5,
                           fontWeight: FontWeight.w800,
@@ -2183,18 +2215,18 @@ class _HomeScreenState extends State<HomeScreen>
                       ),
                       const SizedBox(height: 8),
                       Text(
-                        "1. Envoyez votre ID appareil (OR-XXXX-XXXX) à l'administrateur pour activer votre accès.",
-                        style: TextStyle(fontSize: 12.5, height: 1.4, color: text2),
+                        "1. Copiez votre ID appareil unique ci-dessus (ou dans l'onglet Réglages).",
+                        style: TextStyle(fontSize: 12, height: 1.4, color: text2),
                       ),
-                      const SizedBox(height: 4),
+                      const SizedBox(height: 5),
                       Text(
-                        "2. Dès l'activation depuis le panel administrateur, votre profil se synchronise automatiquement.",
-                        style: TextStyle(fontSize: 12.5, height: 1.4, color: text2),
+                        "2. Transmettez cet ID au support pour validation et attribution de votre accès sécurisé.",
+                        style: TextStyle(fontSize: 12, height: 1.4, color: text2),
                       ),
-                      const SizedBox(height: 4),
+                      const SizedBox(height: 5),
                       Text(
-                        "3. Touchez le logo rond central pour démarrer. Glissez l'écran vers la gauche pour voir les logs.",
-                        style: TextStyle(fontSize: 12.5, height: 1.4, color: text2),
+                        "3. Dès validation, XB TUNNEL affiche « Accès activé avec succès ✅ » automatiquement. Appuyez ensuite sur le bouton central.",
+                        style: TextStyle(fontSize: 12, height: 1.4, color: text2),
                       ),
                     ],
                   ),
@@ -2220,21 +2252,21 @@ class _HomeScreenState extends State<HomeScreen>
                               const ClipboardData(text: "687960259"),
                             );
                             if (mounted) {
-                              showSnack("Numéro DEV copié : 687960259", orangeAccent);
+                              showSnack("Num dev copié : 687960259", orangeAccent);
                             }
                           }
                         },
-                        icon: const Icon(Icons.support_agent_rounded, size: 17, color: Color(0xFF059669)),
+                        icon: const Icon(Icons.support_agent_rounded, size: 17, color: Color(0xFF34D399)),
                         label: const Text(
-                          "Support DEV",
+                          "Contacter DEV",
                           style: TextStyle(
-                            fontSize: 12.5,
+                            fontSize: 12,
                             fontWeight: FontWeight.w700,
-                            color: Color(0xFF059669),
+                            color: Color(0xFF34D399),
                           ),
                         ),
                         style: TextButton.styleFrom(
-                          backgroundColor: const Color(0xFF10B981).withOpacity(0.10),
+                          backgroundColor: const Color(0xFF10B981).withOpacity(0.14),
                           padding: const EdgeInsets.symmetric(vertical: 11),
                           shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(12),
@@ -2249,13 +2281,13 @@ class _HomeScreenState extends State<HomeScreen>
                           Navigator.pop(ctx);
                           _openWhatsAppGroup();
                         },
-                        icon: const Icon(Icons.groups_rounded, size: 17, color: Color(0xFF059669)),
+                        icon: const Icon(Icons.groups_rounded, size: 17, color: Color(0xFF38BDF8)),
                         label: const Text(
                           "Communauté",
                           style: TextStyle(
-                            fontSize: 12.5,
+                            fontSize: 12,
                             fontWeight: FontWeight.w700,
-                            color: Color(0xFF059669),
+                            color: Color(0xFF38BDF8),
                           ),
                         ),
                         style: TextButton.styleFrom(
@@ -2263,6 +2295,7 @@ class _HomeScreenState extends State<HomeScreen>
                           padding: const EdgeInsets.symmetric(vertical: 11),
                           shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(12),
+                            side: BorderSide(color: border),
                           ),
                         ),
                       ),
@@ -2270,13 +2303,13 @@ class _HomeScreenState extends State<HomeScreen>
                   ],
                 ),
                 if (canDismissForever) ...[
-                  const SizedBox(height: 10),
+                  const SizedBox(height: 8),
                   Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
                       Checkbox(
                         value: dontShowAgain,
-                        activeColor: orangeAccent,
+                        activeColor: const Color(0xFF0EA5E9),
                         onChanged: (v) {
                           setDialogState(() => dontShowAgain = v ?? false);
                         },
@@ -2821,15 +2854,15 @@ class _HomeScreenState extends State<HomeScreen>
     // 1. Log léger pour éviter la latence I/O sur Android
     json['log'] = {'loglevel': 'warning'};
 
-    // 2. Policy haute vitesse équilibrée pour Android (buffers 32 KB stables)
+    // 2. Policy haute vitesse optimisée (façon Dark Tunnel : buffers 512 KB, handshake rapide)
     json['policy'] = {
       'levels': {
         '0': {
-          'handshake': 8,
+          'handshake': 4,
           'connIdle': 300,
-          'uplinkOnly': 2,
-          'downlinkOnly': 5,
-          'bufferSize': 32,
+          'uplinkOnly': 1,
+          'downlinkOnly': 2,
+          'bufferSize': 512,
         },
       },
     };
@@ -2846,7 +2879,7 @@ class _HomeScreenState extends State<HomeScreen>
       'servers': dnsList,
     };
 
-    // 4. Optimisation des outbounds (sockopt TCP NoDelay/FastOpen + ALPN WS)
+    // 4. Optimisation des outbounds (sockopt TCP NoDelay + uTLS Chrome + ALPN WS)
     if (json['outbounds'] is List) {
       final outbounds = json['outbounds'] as List;
       bool hasDirect = false;
@@ -2888,21 +2921,25 @@ class _HomeScreenState extends State<HomeScreen>
           (stream['sockopt'] as Map?) ?? {},
         );
         sockopt['tcpNoDelay'] = true;
-        sockopt['tcpKeepAliveInterval'] = 15;
+        sockopt['tcpKeepAliveInterval'] = 10;
         sockopt['tcpFastOpen'] = false;
         stream['sockopt'] = sockopt;
 
         final effectiveNet =
             (network ?? stream['network'] ?? 'ws').toString().toLowerCase();
         final sec = (stream['security'] ?? '').toString().toLowerCase();
-        if (effectiveNet == 'ws' && sec == 'tls') {
+        if (sec == 'tls') {
           final tls = Map<String, dynamic>.from(
             (stream['tlsSettings'] as Map?) ?? {},
           );
-          if (tls['alpn'] == null ||
-              (tls['alpn'] is List && (tls['alpn'] as List).isEmpty) ||
-              (tls['alpn'] is List &&
-                  (tls['alpn'] as List).any((e) => e.toString().toLowerCase() == 'h2'))) {
+          if ((tls['fingerprint']?.toString() ?? '').trim().isEmpty) {
+            tls['fingerprint'] = 'chrome';
+          }
+          if (effectiveNet == 'ws' &&
+              (tls['alpn'] == null ||
+                  (tls['alpn'] is List && (tls['alpn'] as List).isEmpty) ||
+                  (tls['alpn'] is List &&
+                      (tls['alpn'] as List).any((e) => e.toString().toLowerCase() == 'h2')))) {
             tls['alpn'] = ['http/1.1'];
           }
           stream['tlsSettings'] = tls;
@@ -3002,6 +3039,8 @@ class _HomeScreenState extends State<HomeScreen>
       };
       if ((v['fp'] ?? '').isNotEmpty) {
         tlsSettings['fingerprint'] = v['fp']!;
+      } else {
+        tlsSettings['fingerprint'] = 'chrome';
       }
       if ((v['alpn'] ?? '').isNotEmpty) {
         tlsSettings['alpn'] = v['alpn']!
@@ -4517,99 +4556,229 @@ class _HomeScreenState extends State<HomeScreen>
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: bg,
-      bottomNavigationBar: _buildModernBottomBar(),
-      body: SafeArea(
-        bottom: false,
-        child: PageView(
-          controller: _pageController,
-          onPageChanged: (index) => setState(() => _currentPage = index),
-          children: [
-            // PAGE 0 : Interface principale Orange VPN (Pro Electric Edition)
-            SingleChildScrollView(
-              physics: const BouncingScrollPhysics(
-                parent: AlwaysScrollableScrollPhysics(),
-              ),
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 10, 16, 24),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.center,
-                  children: [
-                    _buildHeader(),
-                    const SizedBox(height: 14),
-                    if (hasUserName) ...[
-                      _buildGreetingStrip(),
-                      const SizedBox(height: 14),
-                    ],
+    return Stack(
+      children: [
+        Container(
+          decoration: const BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [
+                Color(0xFF044460),
+                Color(0xFF021A2B),
+                Color(0xFF010D18),
+              ],
+              stops: [0.0, 0.55, 1.0],
+            ),
+          ),
+          child: Scaffold(
+            backgroundColor: Colors.transparent,
+            bottomNavigationBar: _buildModernBottomBar(),
+            body: SafeArea(
+              bottom: false,
+              child: PageView(
+                controller: _pageController,
+                onPageChanged: (index) => setState(() => _currentPage = index),
+                children: [
+                  // PAGE 0 : Interface principale XB TUNNEL (Bleu Ciel Pro)
+                  SingleChildScrollView(
+                    physics: const BouncingScrollPhysics(
+                      parent: AlwaysScrollableScrollPhysics(),
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.center,
+                        children: [
+                          _buildHeader(),
+                          const SizedBox(height: 16),
 
-                    // Flagship Vortex VPN Hero Card (Circular Vortex Button + Speed Strip)
-                    _buildPowerButtonSection(),
+                          // Carte Hero VPN Bleu Ciel (Bouton Vortex + Temps & Débits compacts)
+                          _buildPowerButtonSection(),
 
-                    const SizedBox(height: 14),
+                          const SizedBox(height: 14),
 
-                    // Circular Quota & Consumption Card
-                    _buildQuotaAndTrafficSection(),
+                          // Carte Quota & Consommation
+                          _buildQuotaAndTrafficSection(),
 
-                    if (!hasConfig) ...[
-                      const SizedBox(height: 14),
-                      _buildAutoConfigSection(),
-                    ],
+                          if (!hasConfig) ...[
+                            const SizedBox(height: 14),
+                            _buildAutoConfigSection(),
+                          ],
 
-                    const SizedBox(height: 14),
+                          const SizedBox(height: 18),
+                          _buildFooter(),
+                        ],
+                      ),
+                    ),
+                  ),
 
-                    // Real-Time Live Traffic Chart Card
-                    _buildLiveChartCard(),
-
-                    const SizedBox(height: 20),
-                    _buildFooter(),
-                  ],
-                ),
+                  // PAGE 1 : Logs (accessible via onglet ou glissement vers la gauche)
+                  LogsScreen(
+                    logs: logs,
+                    onClear: () => setState(() => logs.clear()),
+                    isLight: false,
+                    isVortex: false,
+                    embedded: true,
+                    onBack: () => _pageController.animateToPage(
+                      0,
+                      duration: const Duration(milliseconds: 280),
+                      curve: Curves.easeOutCubic,
+                    ),
+                  ),
+                ],
               ),
             ),
+          ),
+        ),
+        if (_showStartupSplash) _buildStartupSplash(),
+      ],
+    );
+  }
 
-            // PAGE 1 : Logs (accessible via onglet ou glissement vers la gauche)
-            LogsScreen(
-              logs: logs,
-              onClear: () => setState(() => logs.clear()),
-              isLight: isLight,
-              isVortex: isVortex,
-              embedded: true,
-              onBack: () => _pageController.animateToPage(
-                0,
-                duration: const Duration(milliseconds: 280),
-                curve: Curves.easeOutCubic,
+  /// Écran de chargement pro (5 secondes) affiché au lancement de XB TUNNEL
+  Widget _buildStartupSplash() {
+    final int percent = (_splashProgress * 100).round().clamp(0, 100);
+    final String mm = (_splashSecondsLeft ~/ 60).toString().padLeft(2, '0');
+    final String ss = (_splashSecondsLeft % 60).toString().padLeft(2, '0');
+
+    return Positioned.fill(
+      child: Material(
+        color: Colors.transparent,
+        child: Container(
+          decoration: const BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [
+                Color(0xFF044C6B),
+                Color(0xFF021A2B),
+                Color(0xFF010D18),
+              ],
+            ),
+          ),
+          child: SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 28),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: Padding(
+                      padding: const EdgeInsets.only(top: 10),
+                      child: TextButton(
+                        onPressed: _finishStartupSplash,
+                        style: TextButton.styleFrom(
+                          foregroundColor: const Color(0xFFBAE6FD),
+                          backgroundColor: const Color(0xFF062940).withOpacity(0.75),
+                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+                          minimumSize: Size.zero,
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(14),
+                            side: const BorderSide(color: Color(0xFF145B7A)),
+                          ),
+                        ),
+                        child: const Text(
+                          "Passer",
+                          style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700),
+                        ),
+                      ),
+                    ),
+                  ),
+                  const Spacer(),
+                  const OrangeShield(size: 86, isGlowing: true),
+                  const SizedBox(height: 22),
+                  const Text(
+                    "XB TUNNEL",
+                    style: TextStyle(
+                      color: Color(0xFFF0F9FF),
+                      fontSize: 28,
+                      fontWeight: FontWeight.w900,
+                      letterSpacing: 3.0,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  const Text(
+                    "Moteur VLESS Haute Vitesse",
+                    style: TextStyle(
+                      color: Color(0xFF7DD3FC),
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      letterSpacing: 0.4,
+                    ),
+                  ),
+                  const SizedBox(height: 28),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(12),
+                    child: SizedBox(
+                      width: 230,
+                      height: 7,
+                      child: LinearProgressIndicator(
+                        value: _splashProgress,
+                        backgroundColor: const Color(0xFF0B3954),
+                        valueColor: const AlwaysStoppedAnimation<Color>(Color(0xFF38BDF8)),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  Text(
+                    "$percent%  •  $mm:$ss",
+                    style: const TextStyle(
+                      color: Color(0xFFF0F9FF),
+                      fontSize: 13,
+                      fontWeight: FontWeight.w800,
+                      fontFamily: 'monospace',
+                      letterSpacing: 0.8,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    _splashStatus,
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                      color: Color(0xFFBAE6FD),
+                      fontSize: 12,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                  const Spacer(),
+                  const Text(
+                    "Num dev : 687960259",
+                    style: TextStyle(
+                      color: Color(0xFF7DD3FC),
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: 0.4,
+                    ),
+                  ),
+                  const SizedBox(height: 22),
+                ],
               ),
             ),
-          ],
+          ),
         ),
       ),
     );
   }
 
-  /// Barre de navigation inférieure flottante (style Vortex Noir & Blanc fidèle à la capture)
+  /// Barre de navigation inférieure flottante (Bleu Ciel Pro)
   Widget _buildModernBottomBar() {
-    final Color barBg = isVortex
-        ? const Color(0xFF0E0E0E)
-        : (isBlue ? const Color(0xFF0A1B3A) : Colors.white);
-    final Color barBorder = isVortex
-        ? const Color(0xFF262626)
-        : border;
-
     return Container(
       color: Colors.transparent,
       child: SafeArea(
         top: false,
         child: Container(
           margin: const EdgeInsets.fromLTRB(14, 4, 14, 10),
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
           decoration: BoxDecoration(
-            color: barBg,
+            color: const Color(0xFF062135).withOpacity(0.96),
             borderRadius: BorderRadius.circular(28),
-            border: Border.all(color: barBorder, width: 1.0),
+            border: Border.all(color: const Color(0xFF145B7A), width: 1.0),
             boxShadow: [
               BoxShadow(
-                color: Colors.black.withOpacity(isLight ? 0.08 : 0.55),
+                color: Colors.black.withOpacity(0.50),
                 blurRadius: 22,
                 offset: const Offset(0, 8),
               ),
@@ -4621,7 +4790,7 @@ class _HomeScreenState extends State<HomeScreen>
                 icon: Icons.home_rounded,
                 label: "Accueil",
                 isActive: _currentPage == 0,
-                activeColor: estConnecte ? green : orangeAccent,
+                activeColor: estConnecte ? green : const Color(0xFF0EA5E9),
                 onTap: () => _pageController.animateToPage(
                   0,
                   duration: const Duration(milliseconds: 260),
@@ -4632,7 +4801,7 @@ class _HomeScreenState extends State<HomeScreen>
                 icon: Icons.history_rounded,
                 label: "Journaux",
                 isActive: _currentPage == 1,
-                activeColor: orangeAccent,
+                activeColor: const Color(0xFF0EA5E9),
                 onTap: () => _pageController.animateToPage(
                   1,
                   duration: const Duration(milliseconds: 260),
@@ -4653,7 +4822,7 @@ class _HomeScreenState extends State<HomeScreen>
                         MaterialPageRoute(
                           builder: (_) => HotspotSharePage(
                             isVpnConnected: estConnecte,
-                            isLight: isLight,
+                            isLight: false,
                             onLog: addLog,
                           ),
                         ),
@@ -4666,14 +4835,14 @@ class _HomeScreenState extends State<HomeScreen>
                 icon: Icons.tune_rounded,
                 label: "Réglages",
                 isActive: false,
-                activeColor: orangeAccent,
+                activeColor: const Color(0xFF0EA5E9),
                 onTap: () async {
                   await Navigator.push(
                     context,
                     MaterialPageRoute(
                       builder: (_) => SettingsPage(
                         v2ray: v2ray,
-                        themeMode: widget.themeMode,
+                        themeMode: 1,
                         onThemeChanged: widget.onThemeChanged,
                         installationId: installationId,
                         onCopyId: _copyInstallationId,
@@ -4697,18 +4866,9 @@ class _HomeScreenState extends State<HomeScreen>
     required Color activeColor,
     required VoidCallback onTap,
   }) {
-    final bool isActiveWhite = isVortex && isActive && activeColor.value == 0xFFFFFFFF;
-    final Color tileBg = isActive
-        ? (isVortex ? (isActiveWhite ? Colors.white : activeColor) : activeColor)
-        : (isVortex
-            ? const Color(0xFF1A1A1A)
-            : (isBlue ? const Color(0xFF13284F) : const Color(0xFFF1F5F9)));
-    final Color iconColor = isActive
-        ? (isActiveWhite ? Colors.black : Colors.white)
-        : (isVortex ? const Color(0xFFD4D4D8) : text2);
-    final Color labelColor = isActive
-        ? (isVortex ? (isActiveWhite ? Colors.white : activeColor) : activeColor)
-        : (isVortex ? const Color(0xFF71717A) : text2);
+    final Color tileBg = isActive ? activeColor : const Color(0xFF0B324C);
+    final Color iconColor = isActive ? Colors.white : const Color(0xFF93C5FD);
+    final Color labelColor = isActive ? const Color(0xFF38BDF8) : const Color(0xFF7DD3FC).withOpacity(0.75);
 
     return Expanded(
       child: InkWell(
@@ -4723,21 +4883,19 @@ class _HomeScreenState extends State<HomeScreen>
                 duration: const Duration(milliseconds: 220),
                 curve: Curves.easeOutCubic,
                 width: 48,
-                height: 44,
+                height: 42,
                 decoration: BoxDecoration(
                   color: tileBg,
                   borderRadius: BorderRadius.circular(15),
                   border: Border.all(
-                    color: isActive
-                        ? (isActiveWhite ? Colors.white : activeColor.withOpacity(0.6))
-                        : (isVortex ? const Color(0xFF2A2A2A) : Colors.transparent),
+                    color: isActive ? const Color(0xFF7DD3FC) : const Color(0xFF145B7A),
                     width: 1.0,
                   ),
                   boxShadow: isActive
                       ? [
                           BoxShadow(
-                            color: (isActiveWhite ? Colors.white : activeColor).withOpacity(0.28),
-                            blurRadius: 14,
+                            color: activeColor.withOpacity(0.45),
+                            blurRadius: 16,
                             offset: const Offset(0, 4),
                           ),
                         ]
@@ -4745,7 +4903,7 @@ class _HomeScreenState extends State<HomeScreen>
                 ),
                 child: Icon(
                   icon,
-                  size: 22,
+                  size: 21,
                   color: iconColor,
                 ),
               ),
@@ -4757,16 +4915,16 @@ class _HomeScreenState extends State<HomeScreen>
                 style: TextStyle(
                   fontSize: 10.5,
                   fontWeight: isActive ? FontWeight.w800 : FontWeight.w600,
-                  color: labelColor,
+                  color: isActive ? Colors.white : labelColor,
                 ),
               ),
               const SizedBox(height: 3),
               AnimatedContainer(
                 duration: const Duration(milliseconds: 200),
-                width: isActive ? 18 : 0,
+                width: isActive ? 20 : 0,
                 height: 2.5,
                 decoration: BoxDecoration(
-                  color: isActive ? (isActiveWhite ? Colors.white : activeColor) : Colors.transparent,
+                  color: isActive ? const Color(0xFF38BDF8) : Colors.transparent,
                   borderRadius: BorderRadius.circular(4),
                 ),
               ),
@@ -4897,120 +5055,22 @@ class _HomeScreenState extends State<HomeScreen>
     );
   }
 
-  /// Header épuré Play Store Pro : logo rond, titre, actions tonales
+  /// Header ultra-épuré : uniquement XB TUNNEL centré au milieu
   Widget _buildHeader() {
-    return Row(
-      children: [
-        Container(
-          width: 40,
-          height: 40,
-          padding: const EdgeInsets.all(2),
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            border: Border.all(
-              color: estConnecte
-                  ? green.withOpacity(0.65)
-                  : orangeAccent.withOpacity(0.35),
-              width: 1.5,
-            ),
-          ),
-          child: ClipOval(
-            child: Image.asset(
-              'assets/logo_round.png',
-              fit: BoxFit.cover,
-              filterQuality: FilterQuality.high,
-              errorBuilder: (_, __, ___) => const OrangeShield(size: 36),
-            ),
+    return const Padding(
+      padding: EdgeInsets.symmetric(vertical: 8),
+      child: Center(
+        child: Text(
+          "XB TUNNEL",
+          textAlign: TextAlign.center,
+          style: TextStyle(
+            fontWeight: FontWeight.w900,
+            color: Color(0xFFF0F9FF),
+            fontSize: 19,
+            letterSpacing: 3.2,
           ),
         ),
-        const SizedBox(width: 11),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                "XB TUNNEL",
-                style: TextStyle(
-                  fontWeight: FontWeight.w800,
-                  color: text,
-                  fontSize: 16.5,
-                  letterSpacing: 1.6,
-                ),
-              ),
-              Text(
-                estConnecte
-                    ? "Protégé · Connexion chiffrée"
-                    : enCours
-                        ? "Connexion au serveur..."
-                        : (_isPanelSuspended
-                            ? "Accès suspendu"
-                            : (hasConfig ? "Prêt à connecter" : "En attente d'activation")),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 10.5,
-                  fontWeight: FontWeight.w600,
-                  color: _isPanelSuspended
-                      ? red
-                      : (estConnecte ? green : text3),
-                ),
-              ),
-            ],
-          ),
-        ),
-        _buildThemeButton(),
-        const SizedBox(width: 6),
-        _headerIconBtn(
-          icon: Icons.info_outline_rounded,
-          color: text2,
-          tooltip: "À propos",
-          onTap: () => _showWelcomeDialog(canDismissForever: false),
-        ),
-        const SizedBox(width: 6),
-        Container(
-          width: 38,
-          height: 38,
-          decoration: BoxDecoration(
-            color: card,
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: border),
-          ),
-          child: PopupMenuButton<String>(
-            padding: EdgeInsets.zero,
-            icon: Icon(Icons.more_vert_rounded, color: text2, size: 19),
-            color: card,
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-            onSelected: (v) {
-              if (v == 'whatsapp') _openWhatsAppGroup();
-              if (v == 'sync') _syncFromVpsPanel(manual: true);
-            },
-            itemBuilder: (_) => [
-              PopupMenuItem(
-                value: 'sync',
-                child: Row(
-                  children: [
-                    Icon(Icons.sync_rounded, size: 18, color: orangeAccent),
-                    const SizedBox(width: 12),
-                    Text("Synchroniser le profil",
-                        style: TextStyle(color: text, fontSize: 13.5)),
-                  ],
-                ),
-              ),
-              PopupMenuItem(
-                value: 'whatsapp',
-                child: Row(
-                  children: [
-                    const Icon(Icons.chat_rounded, size: 18, color: Color(0xFF25D366)),
-                    const SizedBox(width: 12),
-                    Text("Groupe WhatsApp",
-                        style: TextStyle(color: text, fontSize: 13.5)),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
-      ],
+      ),
     );
   }
 
@@ -5521,100 +5581,80 @@ class _HomeScreenState extends State<HomeScreen>
     );
   }
 
-  /// Carte Hero VPN Électrique (Bouton central à arcs électriques + débits en direct)
+  /// Carte Hero VPN Bleu Ciel Pro (Bouton Vortex + Temps & Débits compacts)
   Widget _buildPowerButtonSection() {
     final bool isActive = estConnecte || enCours;
-    final Color accentColor = _isPanelSuspended
-        ? red
-        : (estConnecte ? green : orangeAccent);
 
     return AnimatedContainer(
       duration: const Duration(milliseconds: 380),
       width: double.infinity,
-      padding: const EdgeInsets.fromLTRB(16, 18, 16, 16),
+      padding: const EdgeInsets.fromLTRB(16, 18, 16, 14),
       decoration: BoxDecoration(
         gradient: LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
           colors: estConnecte
-              ? (isVortex
-                  ? const [Color(0xFF072119), Color(0xFF0A0A0A), Color(0xFF050505)]
-                  : (isBlue
-                      ? const [Color(0xFF0B3B45), Color(0xFF111A2E), Color(0xFF0B1120)]
-                      : const [Color(0xFFECFCF5), Color(0xFFF0F9FF), Colors.white]))
+              ? const [Color(0xFF063D4E), Color(0xFF042236), Color(0xFF021422)]
               : (enCours
-                  ? (isVortex
-                      ? const [Color(0xFF1C1C1C), Color(0xFF0C0C0C), Color(0xFF050505)]
-                      : (isBlue
-                          ? const [Color(0xFF0C3A57), Color(0xFF111A2E), Color(0xFF0B1120)]
-                          : const [Color(0xFFE0F2FE), Color(0xFFECFDF5), Colors.white]))
-                  : (isVortex
-                      ? const [Color(0xFF141414), Color(0xFF0A0A0A), Color(0xFF050505)]
-                      : [card, card])),
+                  ? const [Color(0xFF07496A), Color(0xFF042339), Color(0xFF021422)]
+                  : const [Color(0xFF05354E), Color(0xFF042134), Color(0xFF021422)]),
         ),
         borderRadius: BorderRadius.circular(28),
         border: Border.all(
           color: estConnecte
-              ? green.withOpacity(isDark ? 0.50 : 0.55)
+              ? green.withOpacity(0.55)
               : (enCours
-                  ? orangeAccent.withOpacity(0.55)
-                  : (isVortex ? const Color(0xFF262626) : border)),
+                  ? const Color(0xFF38BDF8).withOpacity(0.60)
+                  : const Color(0xFF145B7A)),
           width: isActive ? 1.4 : 1.0,
         ),
         boxShadow: [
           BoxShadow(
             color: estConnecte
-                ? green.withOpacity(isDark ? 0.24 : 0.14)
+                ? green.withOpacity(0.22)
                 : (enCours
-                    ? orangeAccent.withOpacity(0.18)
-                    : Colors.black.withOpacity(isLight ? 0.035 : 0.45)),
-            blurRadius: isActive ? 30 : 20,
+                    ? const Color(0xFF0EA5E9).withOpacity(0.24)
+                    : Colors.black.withOpacity(0.40)),
+            blurRadius: isActive ? 28 : 18,
             offset: const Offset(0, 8),
           ),
         ],
       ),
       child: Column(
         children: [
-          // En-tête minimal style référence
           Text(
-            "BIENVENUE",
+            hasConfig ? "STATUT DU COMPTE" : "BIENVENUE",
             style: TextStyle(
-              color: text2,
+              color: hasConfig ? const Color(0xFF34D399) : text2,
               fontSize: 10.5,
               fontWeight: FontWeight.w700,
               letterSpacing: 1.8,
             ),
           ),
-          const SizedBox(height: 4),
+          const SizedBox(height: 5),
           Text(
-            "Activez votre accès",
+            _isPanelSuspended
+                ? "Accès suspendu"
+                : (hasConfig ? "Accès activé avec succès ✅" : "Activez votre accès"),
+            textAlign: TextAlign.center,
             style: TextStyle(
-              color: text,
-              fontSize: 22,
+              color: _isPanelSuspended
+                  ? red
+                  : (hasConfig ? const Color(0xFF6EE7B7) : text),
+              fontSize: hasConfig ? 19.5 : 21.5,
               fontWeight: FontWeight.w800,
-              letterSpacing: -0.4,
+              letterSpacing: -0.3,
             ),
           ),
-          const SizedBox(height: 6),
-          Text(
-            "XB TUNNEL",
-            style: TextStyle(
-              color: text3,
-              fontSize: 11,
-              fontWeight: FontWeight.w700,
-              letterSpacing: 2.0,
-            ),
-          ),
-          const SizedBox(height: 14),
+          const SizedBox(height: 16),
 
-          // Bouton Power Vortex Concentrique (Noir & Blanc / Bleu / Émeraude)
+          // Bouton Power Vortex Concentrique Bleu Ciel
           SizedBox(
             width: 204,
             height: 204,
             child: Stack(
               alignment: Alignment.center,
               children: [
-                // 4 Anneaux concentriques orbitaux Vortex
                 Positioned.fill(
                   child: AnimatedBuilder(
                     animation: _electricController,
@@ -5625,15 +5665,14 @@ class _HomeScreenState extends State<HomeScreen>
                           isConnected: estConnecte,
                           isConnecting: enCours,
                           isSuspended: _isPanelSuspended,
-                          isBlue: isBlue,
-                          isVortex: isVortex,
+                          isBlue: true,
+                          isVortex: false,
                         ),
                       );
                     },
                   ),
                 ),
 
-                // Disque central Power
                 GestureDetector(
                   onTap: toggle,
                   behavior: HitTestBehavior.opaque,
@@ -5653,70 +5692,30 @@ class _HomeScreenState extends State<HomeScreen>
                           colors: _isPanelSuspended
                               ? const [Color(0xFFEF4444), Color(0xFFB91C1C)]
                               : (estConnecte
-                                  ? (isVortex
-                                      ? const [
-                                          Color(0xFF0A0A0A),
-                                          Color(0xFF050505),
-                                        ]
-                                      : const [
-                                          Color(0xFF10B981),
-                                          Color(0xFF059669),
-                                        ])
+                                  ? const [Color(0xFF064E3B), Color(0xFF022C22)]
                                   : (enCours
-                                      ? (isVortex
-                                          ? const [
-                                              Color(0xFFFFFFFF),
-                                              Color(0xFFE4E4E7),
-                                            ]
-                                          : const [
-                                              Color(0xFF2563EB),
-                                              Color(0xFF1D4ED8),
-                                            ])
-                                      : (isVortex
-                                          ? const [
-                                              Color(0xFF171717),
-                                              Color(0xFF080808),
-                                              Color(0xFF000000),
-                                            ]
-                                          : (isBlue
-                                              ? const [
-                                                  Color(0xFF1A2844),
-                                                  Color(0xFF0F172A),
-                                                ]
-                                              : const [
-                                                  Colors.white,
-                                                  Color(0xFFF4F4F5),
-                                                ])))),
+                                      ? const [Color(0xFF0284C7), Color(0xFF0369A1)]
+                                      : const [Color(0xFF0B2545), Color(0xFF051326)])),
                         ),
                         border: Border.all(
                           color: _isPanelSuspended
-                              ? const Color(0xFFFCA5A5).withOpacity(0.6)
+                              ? const Color(0xFFFCA5A5).withOpacity(0.7)
                               : (estConnecte
-                                  ? (isVortex
-                                      ? const Color(0xFF10B981)
-                                      : Colors.white.withOpacity(0.75))
+                                  ? const Color(0xFF34D399)
                                   : (enCours
-                                      ? Colors.white
-                                      : (isVortex
-                                          ? Colors.white.withOpacity(0.28)
-                                          : (isBlue
-                                              ? const Color(0xFF60A5FA).withOpacity(0.45)
-                                              : const Color(0xFFD4D4D8))))),
-                          width: isVortex ? 1.8 : 1.5,
+                                      ? const Color(0xFF7DD3FC)
+                                      : const Color(0xFF0EA5E9).withOpacity(0.55))),
+                          width: 1.8,
                         ),
                         boxShadow: [
                           BoxShadow(
                             color: _isPanelSuspended
                                 ? red.withOpacity(0.36)
                                 : (estConnecte
-                                    ? const Color(0xFF10B981).withOpacity(0.42)
-                                    : (enCours
-                                        ? (isVortex
-                                            ? Colors.white.withOpacity(0.38)
-                                            : orangeAccent.withOpacity(0.42))
-                                        : Colors.black.withOpacity(isLight ? 0.12 : 0.72))),
-                            blurRadius: isActive ? 30 : 22,
-                            offset: const Offset(0, 8),
+                                    ? const Color(0xFF10B981).withOpacity(0.45)
+                                    : const Color(0xFF0EA5E9).withOpacity(0.35)),
+                            blurRadius: isActive ? 30 : 20,
+                            offset: const Offset(0, 6),
                           ),
                         ],
                       ),
@@ -5733,14 +5732,8 @@ class _HomeScreenState extends State<HomeScreen>
                             color: _isPanelSuspended
                                 ? Colors.white
                                 : (estConnecte
-                                    ? (isVortex ? const Color(0xFF34D399) : Colors.white)
-                                    : (enCours
-                                        ? (isVortex ? Colors.black : Colors.white)
-                                        : (isVortex
-                                            ? Colors.white
-                                            : (isBlue
-                                                ? const Color(0xFF60A5FA)
-                                                : Colors.black)))),
+                                    ? const Color(0xFF34D399)
+                                    : (enCours ? Colors.white : const Color(0xFF38BDF8))),
                           ),
                           const SizedBox(height: 4),
                           Text(
@@ -5749,14 +5742,8 @@ class _HomeScreenState extends State<HomeScreen>
                                 : (estConnecte
                                     ? "Protégé"
                                     : (enCours ? "Connexion" : "Connecter")),
-                            style: TextStyle(
-                              color: _isPanelSuspended
-                                  ? Colors.white
-                                  : (estConnecte
-                                      ? Colors.white
-                                      : (enCours
-                                          ? (isVortex ? Colors.black : Colors.white)
-                                          : text)),
+                            style: const TextStyle(
+                              color: Colors.white,
                               fontSize: 12,
                               fontWeight: FontWeight.w700,
                               letterSpacing: 0.2,
@@ -5773,16 +5760,11 @@ class _HomeScreenState extends State<HomeScreen>
 
           const SizedBox(height: 12),
 
-          // Appel à l'action style référence
           Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               if (estConnecte) ...[
-                Icon(
-                  Icons.verified_user_rounded,
-                  size: 18,
-                  color: green,
-                ),
+                Icon(Icons.verified_user_rounded, size: 17, color: green),
                 const SizedBox(width: 6),
               ],
               Text(
@@ -5796,41 +5778,37 @@ class _HomeScreenState extends State<HomeScreen>
                 style: TextStyle(
                   color: _isPanelSuspended
                       ? red
-                      : (estConnecte
-                          ? green
-                          : text),
-                  fontSize: 18,
+                      : (estConnecte ? green : const Color(0xFFF0F9FF)),
+                  fontSize: 16.5,
                   fontWeight: FontWeight.w800,
-                  letterSpacing: -0.3,
+                  letterSpacing: -0.2,
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: 12),
 
-          // Barre Temps de connexion (style exact de la capture)
+          // Cadre compact : Temps de connexion (00:00:00)
           Container(
             width: double.infinity,
-            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
             decoration: BoxDecoration(
-              color: isVortex
-                  ? const Color(0xFF101010)
-                  : (isBlue ? const Color(0xFF0B1120) : const Color(0xFFF6F8FC)),
-              borderRadius: BorderRadius.circular(18),
-              border: Border.all(color: border),
+              color: const Color(0xFF042136),
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: const Color(0xFF145B7A)),
             ),
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 Row(
                   children: [
-                    Icon(Icons.schedule_rounded, size: 19, color: text2),
-                    const SizedBox(width: 9),
+                    const Icon(Icons.schedule_rounded, size: 15, color: Color(0xFF7DD3FC)),
+                    const SizedBox(width: 7),
                     Text(
                       "Temps de connexion",
                       style: TextStyle(
                         color: text2,
-                        fontSize: 13.5,
+                        fontSize: 11.5,
                         fontWeight: FontWeight.w600,
                       ),
                     ),
@@ -5839,82 +5817,24 @@ class _HomeScreenState extends State<HomeScreen>
                 Text(
                   connectionTime,
                   style: TextStyle(
-                    color: estConnecte ? green : text,
-                    fontSize: 20,
+                    color: estConnecte ? const Color(0xFF34D399) : Colors.white,
+                    fontSize: 15.5,
                     fontWeight: FontWeight.w800,
                     fontFamily: 'monospace',
-                    letterSpacing: 0.8,
+                    letterSpacing: 0.6,
                   ),
                 ),
               ],
             ),
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 8),
 
-          // Statut sobre non encadré
-          Text(
-            _isPanelSuspended
-                ? "Accès suspendu"
-                : (estConnecte
-                    ? "Protégé · ${blockedApps.isEmpty ? 'Toutes les apps' : '${blockedApps.length} exclue(s)'}"
-                    : "Non protégé"),
-            style: TextStyle(
-              color: _isPanelSuspended ? red : (estConnecte ? green : text3),
-              fontSize: 12,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-          const SizedBox(height: 4),
-          InkWell(
-            onTap: () async {
-              const url = "https://wa.me/237687960259";
-              try {
-                final uri = Uri.parse(url);
-                final launched = await launchUrl(
-                  uri,
-                  mode: LaunchMode.externalApplication,
-                );
-                if (!launched) {
-                  await Clipboard.setData(
-                    const ClipboardData(text: "237687960259"),
-                  );
-                  showSnack("Num du dev copié : 237687960259", orangeAccent);
-                }
-              } catch (_) {
-                await Clipboard.setData(
-                  const ClipboardData(text: "237687960259"),
-                );
-                showSnack("Num du dev copié : 237687960259", orangeAccent);
-              }
-            },
-            borderRadius: BorderRadius.circular(8),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-              child: Text(
-                "Num du dev : 237687960259",
-                style: TextStyle(
-                  color: isVortex
-                      ? const Color(0xFFA1A1AA)
-                      : (isBlue
-                          ? const Color(0xFF60A5FA)
-                          : const Color(0xFF0284C7)),
-                  fontSize: 11.5,
-                  fontFamily: 'monospace',
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(height: 12),
-
-          // Bandeau Download / Upload en direct
+          // Cadre compact : Download / Upload en direct
           Container(
             decoration: BoxDecoration(
-              color: isVortex
-                  ? const Color(0xFF0A0A0A)
-                  : (isBlue ? const Color(0xFF0B1120) : const Color(0xFFF6F8FC)),
-              borderRadius: BorderRadius.circular(18),
-              border: Border.all(color: border),
+              color: const Color(0xFF042136),
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: const Color(0xFF145B7A)),
             ),
             child: IntrinsicHeight(
               child: Row(
@@ -5928,17 +5848,48 @@ class _HomeScreenState extends State<HomeScreen>
                       active: estConnecte,
                     ),
                   ),
-                  VerticalDivider(width: 1, thickness: 0.8, color: border),
+                  const VerticalDivider(width: 1, thickness: 0.8, color: Color(0xFF145B7A)),
                   Expanded(
                     child: _heroSpeedTile(
                       label: "Envoi",
                       value: _formatSpeedValue(currentUpSpeed),
                       icon: Icons.arrow_upward_rounded,
-                      color: orangeAccent,
+                      color: const Color(0xFF38BDF8),
                       active: estConnecte,
                     ),
                   ),
                 ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 8),
+
+          // Statut sobre + Signature DEV
+          Text(
+            _isPanelSuspended
+                ? "Accès suspendu"
+                : (estConnecte
+                    ? "Protégé · ${blockedApps.isEmpty ? 'Toutes les apps' : '${blockedApps.length} exclue(s)'}"
+                    : "Non protégé"),
+            style: TextStyle(
+              color: _isPanelSuspended ? red : (estConnecte ? green : text3),
+              fontSize: 11,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          const SizedBox(height: 3),
+          InkWell(
+            onTap: () => _showWelcomeDialog(canDismissForever: false),
+            borderRadius: BorderRadius.circular(8),
+            child: const Padding(
+              padding: EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+              child: Text(
+                "Num dev : 687960259",
+                style: TextStyle(
+                  color: Color(0xFF38BDF8),
+                  fontSize: 11,
+                  fontWeight: FontWeight.w700,
+                ),
               ),
             ),
           ),
@@ -6012,7 +5963,7 @@ class _HomeScreenState extends State<HomeScreen>
     required bool active,
   }) {
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
       child: Row(
         children: [
           Expanded(
@@ -6024,18 +5975,18 @@ class _HomeScreenState extends State<HomeScreen>
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    fontSize: 10.5,
+                    fontSize: 9.5,
                     color: text3,
                     fontWeight: FontWeight.w600,
                   ),
                 ),
-                const SizedBox(height: 2),
+                const SizedBox(height: 1),
                 Text(
                   value,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    fontSize: 14.5,
+                    fontSize: 12.5,
                     fontWeight: FontWeight.w800,
                     fontFamily: 'monospace',
                     color: text,
@@ -6045,13 +5996,13 @@ class _HomeScreenState extends State<HomeScreen>
             ),
           ),
           Container(
-            width: 32,
-            height: 32,
+            width: 26,
+            height: 26,
             decoration: BoxDecoration(
-              color: active ? color.withOpacity(0.15) : surface,
-              borderRadius: BorderRadius.circular(10),
+              color: active ? color.withOpacity(0.18) : surface,
+              borderRadius: BorderRadius.circular(8),
             ),
-            child: Icon(icon, size: 17, color: active ? color : text3),
+            child: Icon(icon, size: 14, color: active ? color : text3),
           ),
         ],
       ),
@@ -6601,30 +6552,18 @@ class _SettingsPageState extends State<SettingsPage> {
   String dnsServer = '1.1.1.1';
   late int localThemeMode;
 
-  bool get isVortex => localThemeMode == 2;
-  bool get isBlue => localThemeMode == 1;
-  bool get isLight => localThemeMode == 0;
+  // Thème unique : Bleu Ciel Pro
+  bool get isVortex => false;
+  bool get isBlue => true;
+  bool get isLight => false;
 
-  Color get bg => isVortex
-      ? const Color(0xFF050505)
-      : (isBlue ? const Color(0xFF0B1120) : const Color(0xFFF3FAFD));
-  Color get card => isVortex
-      ? const Color(0xFF0E0E0E)
-      : (isBlue ? const Color(0xFF111A2E) : Colors.white);
-  Color get surface => isVortex
-      ? const Color(0xFF171717)
-      : (isBlue ? const Color(0xFF18233C) : const Color(0xFFE6F4F9));
-  Color get text => isVortex
-      ? const Color(0xFFFFFFFF)
-      : (isBlue ? const Color(0xFFF0FAFF) : const Color(0xFF0A2540));
-  Color get text2 => isVortex
-      ? const Color(0xFFA1A1AA)
-      : (isBlue ? const Color(0xFF94A3B8) : const Color(0xFF3D5E78));
-  Color get border => isVortex
-      ? const Color(0xFF262626)
-      : (isBlue ? const Color(0xFF1E2D4A) : const Color(0xFFD0E7EE));
-  Color get orangeAccent =>
-      isVortex ? const Color(0xFFFFFFFF) : const Color(0xFF2563EB);
+  Color get bg => const Color(0xFF021A2B);
+  Color get card => const Color(0xFF062940);
+  Color get surface => const Color(0xFF0B3954);
+  Color get text => const Color(0xFFF0F9FF);
+  Color get text2 => const Color(0xFFBAE6FD);
+  Color get border => const Color(0xFF145B7A);
+  Color get orangeAccent => const Color(0xFF38BDF8);
 
   @override
   void initState() {
@@ -6792,54 +6731,7 @@ class _SettingsPageState extends State<SettingsPage> {
               ),
             ),
           ),
-          const SizedBox(height: 22),
-
-          _sectionTitle("APPARENCE"),
-          const SizedBox(height: 8),
-          Container(
-            decoration: BoxDecoration(
-              color: card,
-              borderRadius: BorderRadius.circular(20),
-              border: Border.all(color: border),
-              boxShadow: isLight
-                  ? [
-                      BoxShadow(
-                        color: Colors.black.withOpacity(0.03),
-                        blurRadius: 12,
-                        offset: const Offset(0, 4),
-                      ),
-                    ]
-                  : null,
-            ),
-            child: Column(
-              children: [
-                _themeTile(
-                  2,
-                  Icons.cyclone_rounded,
-                  "Vortex Noir & Blanc",
-                  "Fond noir profond, anneaux vortex blancs lumineux",
-                  const [Color(0xFF050505), Color(0xFFFFFFFF), Color(0xFF52525B)],
-                ),
-                Divider(height: 1, indent: 16, endIndent: 16, color: border),
-                _themeTile(
-                  1,
-                  Icons.water_drop_rounded,
-                  "Nuit Bleu Pro",
-                  "Surface océan profonde, bleu cobalt & émeraude",
-                  const [Color(0xFF0B1120), Color(0xFF2563EB), Color(0xFF10B981)],
-                ),
-                Divider(height: 1, indent: 16, endIndent: 16, color: border),
-                _themeTile(
-                  0,
-                  Icons.wb_sunny_rounded,
-                  "Clair Minimal",
-                  "Fond blanc pur, accents vert émeraude & bleu océan",
-                  const [Color(0xFFF4F7FB), Color(0xFF2563EB), Color(0xFF10B981)],
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 22),
+          const SizedBox(height: 18),
 
           _sectionTitle("TUNNEL & NOTIFICATIONS"),
           const SizedBox(height: 8),
@@ -7280,28 +7172,15 @@ class _LogsScreenState extends State<LogsScreen> {
   String _filter = 'all'; // all | success | tunnel | alerts
   String _search = '';
 
-  bool get isVortex => widget.isVortex;
-  bool get isBlue => !widget.isLight && !isVortex;
-  Color get bg => isVortex
-      ? const Color(0xFF050505)
-      : (isBlue ? const Color(0xFF0B1120) : const Color(0xFFF4F7FB));
-  Color get card => isVortex
-      ? const Color(0xFF0E0E0E)
-      : (isBlue ? const Color(0xFF111A2E) : Colors.white);
-  Color get surface => isVortex
-      ? const Color(0xFF171717)
-      : (isBlue ? const Color(0xFF163266) : const Color(0xFFEEF2F7));
-  Color get text => isVortex
-      ? const Color(0xFFFFFFFF)
-      : (isBlue ? Colors.white : const Color(0xFF0F172A));
-  Color get text2 => isVortex
-      ? const Color(0xFFA1A1AA)
-      : (isBlue ? const Color(0xFF96B8EE) : const Color(0xFF475569));
-  Color get border => isVortex
-      ? const Color(0xFF262626)
-      : (isBlue ? const Color(0xFF214482) : const Color(0xFFE2E8F0));
-  Color get orangeAccent =>
-      isVortex ? const Color(0xFFFFFFFF) : const Color(0xFF2563EB);
+  bool get isVortex => false;
+  bool get isBlue => true;
+  Color get bg => const Color(0xFF021A2B);
+  Color get card => const Color(0xFF062940);
+  Color get surface => const Color(0xFF0B3954);
+  Color get text => const Color(0xFFF0F9FF);
+  Color get text2 => const Color(0xFFBAE6FD);
+  Color get border => const Color(0xFF145B7A);
+  Color get orangeAccent => const Color(0xFF38BDF8);
 
   String _classify(String log) {
     if (log.contains("Erreur") ||
@@ -8705,27 +8584,13 @@ class _ElectricVpnPainter extends CustomPainter {
 
     final primary = isSuspended
         ? const Color(0xFFEF4444)
-        : (isConnected
-            ? const Color(0xFF10B981)
-            : (isVortex
-                ? const Color(0xFFFFFFFF)
-                : (isBlue
-                    ? const Color(0xFF60A5FA)
-                    : const Color(0xFF0A0A0A))));
+        : (isConnected ? const Color(0xFF10B981) : const Color(0xFF00BFFF));
 
     final secondary = isSuspended
         ? const Color(0xFFFCA5A5)
-        : (isConnected
-            ? (isVortex ? const Color(0xFFFFFFFF) : const Color(0xFF34D399))
-            : (isVortex
-                ? const Color(0xFFD4D4D8)
-                : (isBlue ? const Color(0xFF38BDF8) : const Color(0xFF52525B))));
+        : (isConnected ? const Color(0xFF34D399) : const Color(0xFF38BDF8));
 
-    final trackColor = isVortex
-        ? Colors.white.withOpacity(0.16)
-        : (isBlue
-            ? const Color(0xFF94A3B8).withOpacity(0.20)
-            : const Color(0xFF0A0A0A).withOpacity(0.14));
+    final trackColor = const Color(0xFF38BDF8).withOpacity(0.22);
 
     // 1. Halo radial Vortex subtil
     canvas.drawCircle(
@@ -9022,15 +8887,15 @@ class _HotspotSharePageState extends State<HotspotSharePage> {
   String _protocolMode = 'HTTP';
   bool _detectingIp = false;
 
-  bool get isLight => widget.isLight;
-  Color get bg => isLight ? const Color(0xFFF4F7FB) : const Color(0xFF0B1120);
-  Color get card => isLight ? Colors.white : const Color(0xFF111A2E);
-  Color get surface => isLight ? const Color(0xFFEEF2F7) : const Color(0xFF163266);
-  Color get text => isLight ? const Color(0xFF0F172A) : Colors.white;
-  Color get text2 => isLight ? const Color(0xFF475569) : const Color(0xFF96B8EE);
-  Color get text3 => isLight ? const Color(0xFF94A3B8) : const Color(0xFF6B93D6);
-  Color get border => isLight ? const Color(0xFFE2E8F0) : const Color(0xFF214482);
-  Color get orangeAccent => const Color(0xFF2563EB);
+  bool get isLight => false;
+  Color get bg => const Color(0xFF021A2B);
+  Color get card => const Color(0xFF062940);
+  Color get surface => const Color(0xFF0B3954);
+  Color get text => const Color(0xFFF0F9FF);
+  Color get text2 => const Color(0xFFBAE6FD);
+  Color get text3 => const Color(0xFF7DD3FC);
+  Color get border => const Color(0xFF145B7A);
+  Color get orangeAccent => const Color(0xFF38BDF8);
   Color get green => const Color(0xFF10B981);
 
   @override

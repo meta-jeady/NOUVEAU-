@@ -16,7 +16,10 @@ function createFirestoreDb() {
     return initializeFirestore(
       app,
       {
-        experimentalAutoDetectLongPolling: true,
+        experimentalForceLongPolling: true,
+        experimentalLongPollingOptions: {
+          timeoutSeconds: 20,
+        },
         localCache: memoryLocalCache(),
         ignoreUndefinedProperties: true,
       },
@@ -85,47 +88,51 @@ export function handleFirestoreError(
 }
 
 let reconnectListenerAttached = false;
+let isTestingConnection = false;
+
+function scheduleOnlineRetry() {
+  if (typeof window === 'undefined' || reconnectListenerAttached) return;
+  reconnectListenerAttached = true;
+  window.addEventListener(
+    'online',
+    () => {
+      reconnectListenerAttached = false;
+      void testConnection();
+    },
+    { once: true }
+  );
+}
 
 export async function testConnection(): Promise<boolean> {
   if (typeof navigator !== 'undefined' && !navigator.onLine) {
-    if (typeof window !== 'undefined' && !reconnectListenerAttached) {
-      reconnectListenerAttached = true;
-      window.addEventListener(
-        'online',
-        () => {
-          reconnectListenerAttached = false;
-          void testConnection();
-        },
-        { once: true }
-      );
-    }
+    scheduleOnlineRetry();
     return false;
   }
+
+  if (isTestingConnection) return false;
+  isTestingConnection = true;
 
   try {
     await getDocFromServer(doc(db, 'test', 'connection'));
     return true;
   } catch (error) {
+    const code =
+      error && typeof error === 'object' && 'code' in error
+        ? String((error as { code?: unknown }).code)
+        : '';
+    const message = error instanceof Error ? error.message : String(error);
     if (
-      error instanceof Error &&
-      (error.message.includes('the client is offline') ||
-        error.message.includes('Could not reach Cloud Firestore backend'))
+      code === 'unavailable' ||
+      message.includes('the client is offline') ||
+      message.includes('Could not reach Cloud Firestore backend')
     ) {
       console.warn('Firestore temporairement hors ligne — reconnexion automatique en cours.');
-      if (typeof window !== 'undefined' && !reconnectListenerAttached) {
-        reconnectListenerAttached = true;
-        window.addEventListener(
-          'online',
-          () => {
-            reconnectListenerAttached = false;
-            void testConnection();
-          },
-          { once: true }
-        );
-      }
+      scheduleOnlineRetry();
       return false;
     }
     return true;
+  } finally {
+    isTestingConnection = false;
   }
 }
 

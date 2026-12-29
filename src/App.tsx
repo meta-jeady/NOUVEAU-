@@ -881,16 +881,15 @@ const safeStorageSet = (key: string, value: string): void => {
 };
 
 export default function App() {
-  // Theme State: 'vortex' (Noir & Blanc, défaut), 'blue' (Sombre Pro), ou 'white' (Clair)
-  const [themeMode, setThemeMode] = useState<'white' | 'blue' | 'vortex'>(() => {
-    const saved = safeStorageGet('orange_theme_mode');
-    if (saved === 'white' || saved === 'blue' || saved === 'vortex') return saved;
-    return 'vortex';
-  });
-  const [themeMenuOpen, setThemeMenuOpen] = useState(false);
-  const isVortex = themeMode === 'vortex';
-  const isBlue = themeMode === 'blue';
-  const isDark = isBlue || isVortex;
+  // Thème unique : Bleu Ciel Pro
+  const themeMode = 'blue' as const;
+  const isVortex = false;
+  const isBlue = true;
+  const isDark = true;
+  const [showStartupSplash, setShowStartupSplash] = useState(true);
+  const [splashProgress, setSplashProgress] = useState(0);
+  const [splashSecondsLeft, setSplashSecondsLeft] = useState(5);
+  const [splashLabel, setSplashLabel] = useState('Initialisation du moteur VLESS haute vitesse...');
 
   // Vortex Advanced Settings & Split Tunneling (persisted locally)
   const [advancedSettings, setAdvancedSettings] = useState<VpnAdvancedSettings>(() => {
@@ -939,10 +938,44 @@ export default function App() {
   };
 
   useEffect(() => {
-    document.documentElement.classList.toggle('dark', isDark);
-    document.documentElement.classList.toggle('vortex', isVortex);
-    safeStorageSet('orange_theme_mode', themeMode);
-  }, [themeMode, isDark, isVortex]);
+    document.documentElement.classList.add('dark');
+    document.documentElement.classList.remove('vortex');
+    safeStorageSet('orange_theme_mode', 'blue');
+  }, []);
+
+  useEffect(() => {
+    const totalMs = 5_000;
+    let elapsedMs = 0;
+    const interval = window.setInterval(() => {
+      elapsedMs += 500;
+      const pct = Math.min(100, Math.round((elapsedMs / totalMs) * 100));
+      const remaining = Math.max(0, Math.ceil((totalMs - elapsedMs) / 1000));
+      setSplashProgress(pct);
+      setSplashSecondsLeft(remaining);
+      if (pct < 18) {
+        setSplashLabel('Initialisation du moteur VLESS haute vitesse...');
+      } else if (pct < 36) {
+        setSplashLabel('Optimisation des tampons réseau (512 Ko)...');
+      } else if (pct < 54) {
+        setSplashLabel("Préparation de l'empreinte TLS Chrome...");
+      } else if (pct < 72) {
+        setSplashLabel("Vérification de votre ID d'activation...");
+      } else if (pct < 88) {
+        setSplashLabel('Synchronisation sécurisée du profil client...');
+      } else if (pct < 100) {
+        setSplashLabel("Finalisation de l'interface Bleu Ciel...");
+      } else {
+        setSplashLabel('Prêt — Num dev : 687960259');
+      }
+      if (elapsedMs >= totalMs) {
+        window.clearInterval(interval);
+        setShowStartupSplash(false);
+      }
+    }, 500);
+    return () => {
+      window.clearInterval(interval);
+    };
+  }, []);
 
   // Active Navigation Tab (Default to the redesigned Premium Client VPN interface)
   const [activeTab, setActiveTab] = useState<NavTab>('dashboard');
@@ -1312,7 +1345,7 @@ export default function App() {
 
   // 3B. Real-Time VPS Panel Sync for this Client App ID (installationId)
   useEffect(() => {
-    if (!installationId) return;
+    if (!installationId || !/^(OR|XV)-[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(installationId)) return;
     const clientPath = `vpn_clients/${installationId}`;
     const unsub = onSnapshot(
       doc(db, 'vpn_clients', installationId),
@@ -2280,18 +2313,50 @@ export default function App() {
   }, [logs, logFilter, logSearch]);
 
   return (
-    <div
-      className={`min-h-screen flex flex-col transition-colors duration-200 pb-20 lg:pb-8 ${
-        isVortex
-          ? 'bg-[#050505] text-white selection:bg-white selection:text-black'
-          : 'bg-[#F4F7FB] dark:bg-[#0B1120] text-slate-900 dark:text-slate-100 selection:bg-blue-600 selection:text-white'
-      }`}
-    >
+    <div className="min-h-screen flex flex-col transition-colors duration-200 pb-20 lg:pb-8 bg-gradient-to-b from-[#044460] via-[#021A2B] to-[#010D18] text-[#F0F9FF] selection:bg-sky-500 selection:text-white">
+      {/* Startup Loading Splash (1 minute — Bleu Ciel Pro) */}
+      {showStartupSplash && (
+        <div className="fixed inset-0 z-[120] flex flex-col items-center justify-between px-7 py-8 bg-gradient-to-b from-[#044C6B] via-[#021A2B] to-[#010D18]">
+          <div className="w-full flex justify-end">
+            <button
+              type="button"
+              onClick={() => setShowStartupSplash(false)}
+              className="px-3.5 py-1.5 rounded-xl text-xs font-bold text-sky-200 bg-[#062940]/80 border border-[#145B7A] hover:bg-[#0B3954] transition-colors"
+            >
+              Passer
+            </button>
+          </div>
+          <div className="flex flex-col items-center text-center">
+            <OrangeShield size={84} isConnected={false} isGlowing />
+            <h1 className="mt-5 text-3xl font-black tracking-[0.2em] text-[#F0F9FF]">
+              XB TUNNEL
+            </h1>
+            <p className="mt-1.5 text-xs font-semibold text-sky-300 tracking-wide">
+              Moteur VLESS Haute Vitesse
+            </p>
+            <div className="mt-7 w-60 h-2 rounded-full bg-[#0B3954] overflow-hidden">
+              <div
+                className="h-full rounded-full bg-sky-400 transition-all duration-300"
+                style={{ width: `${splashProgress}%` }}
+              />
+            </div>
+            <p className="mt-2.5 font-mono text-xs font-extrabold text-[#F0F9FF] tracking-wider tabular-nums">
+              {splashProgress}% • {String(Math.floor(splashSecondsLeft / 60)).padStart(2, '0')}:
+              {String(splashSecondsLeft % 60).padStart(2, '0')}
+            </p>
+            <p className="mt-2 text-xs text-sky-100/90 font-medium">{splashLabel}</p>
+          </div>
+          <p className="text-xs font-bold text-sky-300 tracking-wide">
+            Num dev : 687960259
+          </p>
+        </div>
+      )}
+
       {/* Subtle Toast Banner with Shield Emblem */}
       {snackMessage && (
         <div
           role="status"
-          className="fixed bottom-36 lg:bottom-20 right-4 left-4 sm:left-auto sm:right-6 z-[90] flex items-center gap-3 px-4 py-3 rounded-xl bg-slate-900 dark:bg-[#111A2E] text-white border border-slate-700/80 dark:border-[#1E2D4A] shadow-xl max-w-md ml-auto"
+          className="fixed bottom-36 lg:bottom-20 right-4 left-4 sm:left-auto sm:right-6 z-[90] flex items-center gap-3 px-4 py-3 rounded-xl bg-[#07314D] text-[#F0F9FF] border border-sky-400/60 shadow-xl max-w-md ml-auto"
         >
           <OrangeShield size={22} isConnected={isConnected} />
           <span className="text-xs font-medium leading-snug">{snackMessage}</span>
@@ -2299,57 +2364,26 @@ export default function App() {
       )}
 
       {/* ================================================================ */}
-      {/* TOP BAR (3-Zone Contract)                                        */}
+      {/* TOP BAR (Ultra-épuré : XB TUNNEL centré sur mobile)              */}
       {/* ================================================================ */}
-      <header
-        className={`sticky top-0 z-30 border-b backdrop-blur-md ${
-          isVortex
-            ? 'border-neutral-800/90 bg-[#050505]/90'
-            : 'border-slate-200/80 dark:border-[#1E2D4A]/80 bg-white/90 dark:bg-[#0B1120]/90'
-        }`}
-      >
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-8">
-          {/* Zone 1: Top-Left Shield Live Speed Notification + Brand Wordmark */}
-          <div className="flex items-center gap-2.5 shrink-0">
-            <button
-              onClick={() => {
-                setShowNotificationDrawer(true);
-                setNotifications((prev) => prev.map((n) => ({ ...n, isRead: true })));
-              }}
-              className={`relative min-h-[38px] flex items-center gap-2 rounded-lg transition-all whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 pr-1`}
-              title="Notification bouclier & débit en temps réel"
-              aria-label="Notification bouclier et débit en temps réel"
-            >
-              <span className="relative flex items-center justify-center shrink-0">
-                <OrangeShield size={32} isConnected={isConnected} isGlowing={isConnected} />
-                {unreadCount > 0 && (
-                  <span className="absolute -top-1 -right-1 w-4 h-4 bg-blue-600 ring-2 ring-white dark:ring-[#0B1120] text-white text-[9.5px] font-bold rounded-full flex items-center justify-center tabular-nums">
-                    {unreadCount}
-                  </span>
-                )}
-              </span>
-              {advancedSettings.liveSpeedNotif && isConnected ? (
-                <span className="font-mono text-[10.5px] font-bold tabular-nums leading-none text-emerald-600 dark:text-emerald-400">
-                  ↓{formatSpeed(downloadSpeed)} · ↑{formatSpeed(uploadSpeed)}
-                </span>
-              ) : null}
-            </button>
-            <button
-              onClick={() => setActiveTab('dashboard')}
-              className="flex items-center gap-2 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 rounded-lg pr-1"
-            >
-              <RoundAppLogo size={30} isConnected={isConnected} />
-              <span className="hidden sm:inline text-lg font-extrabold tracking-tight text-slate-900 dark:text-white">
-                Orange VPN
-              </span>
-            </button>
+      <header className="sticky top-0 z-30 border-b backdrop-blur-md border-[#145B7A]/80 bg-[#032A40]/85">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-center lg:justify-between gap-8">
+          <div className="hidden lg:flex items-center gap-2.5 shrink-0">
+            <RoundAppLogo size={28} isConnected={isConnected} />
+            <span className="text-base font-black tracking-[0.18em] text-[#F0F9FF]">
+              XB TUNNEL
+            </span>
           </div>
 
-          {/* Zone 2: Primary Navigation (Desktop) */}
+          <span className="lg:hidden text-lg font-black tracking-[0.22em] text-[#F0F9FF]">
+            XB TUNNEL
+          </span>
+
+          {/* Primary Navigation (Desktop only) */}
           <nav className="hidden lg:flex items-center gap-6 text-sm font-medium" aria-label="Navigation principale">
             {[
               { id: 'panel', label: 'Panel Admin VPS' },
-              { id: 'dashboard', label: 'App Client (Temps réel)' },
+              { id: 'dashboard', label: 'App Client' },
               { id: 'generator', label: 'Générateur AES' },
               { id: 'logs', label: 'Journaux' },
               { id: 'broadcast', label: 'Diffusion' },
@@ -2359,55 +2393,45 @@ export default function App() {
                 <button
                   key={item.id}
                   onClick={() => setActiveTab(item.id as NavTab)}
-                  className={`relative py-1 whitespace-nowrap shrink-0 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 rounded ${
+                  className={`relative py-1 whitespace-nowrap shrink-0 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 rounded ${
                     active
-                      ? 'text-blue-600 dark:text-blue-400 font-semibold'
-                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                      ? 'text-sky-300 font-semibold'
+                      : 'text-sky-100/70 hover:text-white'
                   }`}
                 >
                   {item.label}
                   {active && (
-                    <span className="absolute left-0 right-0 -bottom-[21px] h-[2px] bg-blue-600 rounded-full" />
+                    <span className="absolute left-0 right-0 -bottom-[17px] h-[2px] bg-sky-400 rounded-full" />
                   )}
                 </button>
               );
             })}
           </nav>
 
-          {/* Zone 3: Action Cluster */}
-          <div className="flex items-center gap-1.5 shrink-0">
-            <button
-              onClick={() => setShowWelcomeModal(true)}
-              className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800/70 transition-colors"
-              title="À propos"
-              aria-label="À propos"
-            >
-              <Info size={18} />
-            </button>
-
+          {/* Desktop Action Cluster (no theme switcher, no À propos) */}
+          <div className="hidden lg:flex items-center gap-1.5 shrink-0">
             <button
               onClick={() => {
                 setShowNotificationDrawer(true);
                 setNotifications((prev) => prev.map((n) => ({ ...n, isRead: true })));
               }}
-              className="relative min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800/70 transition-colors"
-              title="Centre de notifications"
-              aria-label="Centre de notifications"
+              className="relative min-h-[38px] min-w-[38px] flex items-center justify-center rounded-lg text-sky-200 hover:text-white hover:bg-[#0B3954] transition-colors"
+              title="Notifications"
+              aria-label="Notifications"
             >
-              <Bell size={18} />
+              <Bell size={17} />
               {unreadCount > 0 && (
-                <span className="absolute top-1.5 right-1.5 w-4 h-4 bg-blue-600 text-white text-[10px] font-bold rounded-full flex items-center justify-center tabular-nums">
+                <span className="absolute top-1.5 right-1.5 w-4 h-4 bg-sky-500 text-white text-[10px] font-bold rounded-full flex items-center justify-center tabular-nums">
                   {unreadCount}
                 </span>
               )}
             </button>
-
             <button
               onClick={() => setShowSettings(true)}
-              className="min-h-[40px] px-3 flex items-center gap-2 rounded-lg bg-slate-100 dark:bg-[#111A2E] hover:bg-slate-200 dark:hover:bg-[#18233C] text-slate-800 dark:text-slate-200 text-xs font-semibold border border-slate-200 dark:border-[#1E2D4A] transition-colors whitespace-nowrap shrink-0"
+              className="min-h-[38px] px-3 flex items-center gap-2 rounded-lg bg-[#0B3954] hover:bg-[#0E4A6C] text-sky-50 text-xs font-semibold border border-[#145B7A] transition-colors whitespace-nowrap shrink-0"
             >
-              <Settings size={15} />
-              <span className="hidden sm:inline">Paramètres</span>
+              <Settings size={14} />
+              <span>Réglages</span>
             </button>
           </div>
         </div>
@@ -2417,204 +2441,35 @@ export default function App() {
       {/* MAIN WORKSPACE CONTAINER                                         */}
       {/* ================================================================ */}
       <main className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 pt-5 sm:pt-7 space-y-6">
-        {/* Clean Welcome & Subscription Summary Strip */}
-        <section className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-slate-200/80 dark:border-[#1E2D4A]/80">
-          <div className="flex items-center gap-3.5">
-            <div className="w-11 h-11 rounded-xl bg-blue-600/10 border border-blue-500/25 flex items-center justify-center text-blue-600 dark:text-blue-400 font-bold text-sm shrink-0">
-              {activeTab === 'panel' ? (
+        {/* Panel Admin Summary Strip (only on Panel tab — dashboard top stays clean) */}
+        {activeTab === 'panel' && (
+          <section className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-[#145B7A]/80">
+            <div className="flex items-center gap-3.5">
+              <div className="w-11 h-11 rounded-xl bg-sky-500/15 border border-sky-400/30 flex items-center justify-center text-sky-300 font-bold text-sm shrink-0">
                 <Server size={19} />
-              ) : userName ? (
-                userName.slice(0, 2).toUpperCase()
-              ) : (
-                <User size={18} />
-              )}
-            </div>
-            <div>
-              <h1 className="text-lg sm:text-xl font-bold text-slate-900 dark:text-white tracking-tight">
-                {activeTab === 'panel'
-                  ? 'Panel Admin VPS • Gestion Clients & VLESS'
-                  : userName
-                  ? `Bonjour, ${userName}`
-                  : 'Espace Client Orange VPN'}
-              </h1>
-              <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-500 dark:text-slate-400 mt-0.5 tabular-nums">
-                {activeTab === 'panel' ? (
-                  <>
-                    <span className="text-emerald-600 dark:text-emerald-400 font-semibold">
-                      Synchro Firestore Temps Réel
-                    </span>
-                    <span aria-hidden="true">·</span>
-                    <span>Moteur VLESS + Host personnalisé</span>
-                    <span aria-hidden="true">·</span>
-                    <span>APK v{APP_VERSION}</span>
-                  </>
-                ) : (
-                  <>
-                    <span className={daysUntilExpiry <= 3 ? 'text-amber-600 dark:text-amber-400 font-medium' : ''}>
-                      {daysUntilExpiry <= 0
-                        ? 'Forfait expiré'
-                        : `Expire le ${new Date(expiryDate).toLocaleDateString('fr-FR')} (${daysUntilExpiry} j restants)`}
-                    </span>
-                    <span aria-hidden="true">·</span>
-                    <button
-                      type="button"
-                      onClick={copyAppId}
-                      className="inline-flex items-center gap-1 font-mono font-bold text-blue-600 dark:text-blue-400 hover:underline"
-                      title="Copier mon ID App pour l'envoyer à l'administrateur"
-                    >
-                      <span>ID : {installationId}</span>
-                      {copiedId ? <Check size={12} className="text-emerald-500" /> : <Copy size={12} />}
-                    </button>
-                    <span aria-hidden="true">·</span>
-                    <span
-                      className={`font-semibold ${
-                        panelSyncStatus === 'active'
-                          ? 'text-emerald-600 dark:text-emerald-400'
-                          : panelSyncStatus === 'suspended'
-                          ? 'text-red-500'
-                          : 'text-slate-400'
-                      }`}
-                    >
-                      {panelSyncStatus === 'active'
-                        ? 'Panel VPS : Actif'
-                        : panelSyncStatus === 'suspended'
-                        ? 'Panel VPS : Suspendu'
-                        : 'Panel VPS : En attente'}
-                    </span>
-                  </>
-                )}
+              </div>
+              <div>
+                <h1 className="text-lg sm:text-xl font-bold text-white tracking-tight">
+                  Panel Admin VPS • Gestion Clients & VLESS
+                </h1>
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-sky-200/80 mt-0.5 tabular-nums">
+                  <span className="text-emerald-400 font-semibold">Synchro Firestore Temps Réel</span>
+                  <span aria-hidden="true">·</span>
+                  <span>Moteur VLESS + Host personnalisé</span>
+                  <span aria-hidden="true">·</span>
+                  <span>APK v{APP_VERSION}</span>
+                </div>
               </div>
             </div>
-          </div>
-
-          <div className="flex items-center gap-2.5 self-start sm:self-center">
-            <div className="relative">
-              <button
-                type="button"
-                onClick={() => setThemeMenuOpen((o) => !o)}
-                className={`min-h-[40px] px-3.5 rounded-xl border text-xs font-bold flex items-center gap-2 transition-all whitespace-nowrap shrink-0 ${
-                  isVortex
-                    ? 'border-white/35 bg-[#111111] text-white hover:border-white/70 shadow-[0_0_16px_rgba(255,255,255,0.08)]'
-                    : 'border-slate-200 dark:border-[#1E2D4A] bg-white dark:bg-[#111A2E] text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#18233C]'
-                }`}
-                title="Choisir le thème de l'application"
-                aria-expanded={themeMenuOpen}
-                aria-haspopup="menu"
-              >
-                <span
-                  className={`w-2.5 h-2.5 rounded-full shrink-0 ${
-                    isVortex
-                      ? 'bg-white ring-1 ring-black/40 shadow-[0_0_8px_rgba(255,255,255,0.65)]'
-                      : isBlue
-                      ? 'bg-blue-500'
-                      : 'bg-amber-400'
-                  }`}
-                />
-                <Palette size={15} className={isVortex ? 'text-white' : 'text-blue-500'} />
-                <span>{isVortex ? 'Noir & Blanc' : isBlue ? 'Nuit' : 'Clair'}</span>
-                <ChevronDown
-                  size={14}
-                  className={`transition-transform duration-200 ${themeMenuOpen ? 'rotate-180' : ''}`}
-                />
-              </button>
-
-              {themeMenuOpen && (
-                <div
-                  role="menu"
-                  className={`absolute right-0 mt-2 w-60 rounded-2xl border p-2 z-50 shadow-2xl space-y-1 ${
-                    isVortex
-                      ? 'bg-[#0C0C0C] border-neutral-700 shadow-black/70'
-                      : 'bg-white dark:bg-[#111A2E] border-slate-200 dark:border-[#1E2D4A]'
-                  }`}
-                >
-                  {[
-                    {
-                      id: 'vortex' as const,
-                      label: 'Vortex Noir & Blanc',
-                      sub: 'Noir profond & anneaux blancs',
-                      swatches: ['#050505', '#FFFFFF', '#52525B'],
-                    },
-                    {
-                      id: 'blue' as const,
-                      label: 'Nuit Bleu Pro',
-                      sub: 'Bleu profond & émeraude',
-                      swatches: ['#0B1120', '#2563EB', '#10B981'],
-                    },
-                    {
-                      id: 'white' as const,
-                      label: 'Clair Minimal',
-                      sub: 'Blanc pur & accents bleus',
-                      swatches: ['#F4F7FB', '#2563EB', '#10B981'],
-                    },
-                  ].map((opt) => {
-                    const active = themeMode === opt.id;
-                    return (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        role="menuitem"
-                        onClick={() => {
-                          setThemeMode(opt.id);
-                          setThemeMenuOpen(false);
-                        }}
-                        className={`w-full px-3 py-2.5 rounded-xl flex items-center justify-between gap-2 text-left transition-colors ${
-                          active
-                            ? opt.id === 'vortex'
-                              ? 'bg-white/12 border border-white/55'
-                              : 'bg-blue-500/12 border border-blue-500/45'
-                            : 'border border-transparent hover:bg-slate-100/80 dark:hover:bg-white/5'
-                        }`}
-                      >
-                        <div className="min-w-0">
-                          <div className="text-xs font-bold text-slate-900 dark:text-white truncate">
-                            {opt.label}
-                          </div>
-                          <div className="text-[10px] text-slate-500 dark:text-neutral-400 truncate">
-                            {opt.sub}
-                          </div>
-                        </div>
-                        <div className="flex items-center gap-1 shrink-0">
-                          {opt.swatches.map((hex) => (
-                            <span
-                              key={hex}
-                              className="w-3 h-3 rounded-full border border-white/40"
-                              style={{ backgroundColor: hex }}
-                            />
-                          ))}
-                          {active && (
-                            <Check
-                              size={14}
-                              className={`ml-0.5 ${
-                                opt.id === 'vortex' ? 'text-white' : 'text-blue-500'
-                              }`}
-                            />
-                          )}
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
-            {activeTab === 'panel' ? (
-              <button
-                onClick={() => setActiveTab('dashboard')}
-                className="min-h-[40px] px-3.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
-              >
-                <Smartphone size={14} />
-                <span>Simulateur Client</span>
-              </button>
-            ) : (
-              <button
-                onClick={copyAppId}
-                className="min-h-[40px] px-3.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
-              >
-                {copiedId ? <Check size={14} /> : <Copy size={14} />}
-                <span>Copier mon ID</span>
-              </button>
-            )}
-          </div>
-        </section>
+            <button
+              onClick={() => setActiveTab('dashboard')}
+              className="min-h-[40px] px-3.5 rounded-lg bg-sky-500 hover:bg-sky-400 text-[#021A2B] text-xs font-bold flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 self-start sm:self-center"
+            >
+              <Smartphone size={14} />
+              <span>App Client</span>
+            </button>
+          </section>
+        )}
 
         {/* ============================================================ */}
         {/* TAB 0: EXTERNAL VPS ADMIN PANEL                              */}
@@ -2635,110 +2490,53 @@ export default function App() {
         {activeTab === 'dashboard' && (
           <div className="space-y-5">
 
-            {/* HERO VPN PRO CONNECTION STAGE */}
+            {/* HERO VPN BLEU CIEL PRO */}
             <section
-              className={`relative rounded-[28px] border overflow-hidden transition-all duration-500 shadow-sm ${
+              className={`relative rounded-[28px] border overflow-hidden transition-all duration-500 ${
                 isConnected
-                  ? isVortex
-                    ? 'bg-gradient-to-b from-[#071F18] via-[#0A0A0A] to-[#050505] border-emerald-500/45 shadow-[0_18px_48px_rgba(16,185,129,0.14)]'
-                    : 'bg-gradient-to-b from-emerald-50/70 via-white to-white dark:from-[#0B1E22] dark:via-[#111A2E] dark:to-[#0E1729] border-emerald-400/50 dark:border-emerald-500/35 shadow-[0_18px_46px_rgba(16,185,129,0.12)]'
+                  ? 'bg-gradient-to-b from-[#063D4E] via-[#042236] to-[#021422] border-emerald-500/55 shadow-[0_18px_46px_rgba(16,185,129,0.20)]'
                   : isConnecting
-                  ? isVortex
-                    ? 'bg-gradient-to-b from-[#1A1A1A] via-[#0C0C0C] to-[#050505] border-white/40 shadow-[0_18px_48px_rgba(255,255,255,0.08)]'
-                    : 'bg-gradient-to-b from-blue-50/70 via-white to-white dark:from-[#0F1E3A] dark:via-[#111A2E] dark:to-[#0E1729] border-blue-400/45 shadow-[0_18px_42px_rgba(37,99,235,0.12)]'
-                  : isVortex
-                  ? 'bg-gradient-to-b from-[#141414] via-[#0A0A0A] to-[#050505] border-neutral-800 shadow-[0_16px_44px_rgba(0,0,0,0.55)]'
-                  : 'bg-white dark:bg-[#111A2E] border-slate-200 dark:border-[#1E2D4A]'
+                  ? 'bg-gradient-to-b from-[#07496A] via-[#042339] to-[#021422] border-sky-400/60 shadow-[0_18px_46px_rgba(14,165,233,0.22)]'
+                  : 'bg-gradient-to-b from-[#05354E] via-[#042134] to-[#021422] border-[#145B7A] shadow-[0_18px_40px_rgba(0,0,0,0.42)]'
               }`}
             >
-              {/* Subtle Ambient Glow */}
               <div
                 aria-hidden="true"
                 className="pointer-events-none absolute inset-0"
                 style={{
                   background: isConnected
-                    ? 'radial-gradient(circle at 50% 42%, rgba(16,185,129,0.16), transparent 62%)'
-                    : isVortex
-                    ? 'radial-gradient(circle at 50% 38%, rgba(255,255,255,0.08), transparent 60%)'
-                    : 'radial-gradient(circle at 50% 38%, rgba(37,99,235,0.06), transparent 60%)',
+                    ? 'radial-gradient(circle at 50% 42%, rgba(16,185,129,0.18), transparent 62%)'
+                    : 'radial-gradient(circle at 50% 38%, rgba(14,165,233,0.18), transparent 60%)',
                 }}
               />
 
-              {/* Top Utility Row */}
-              <div className="relative z-10 px-5 sm:px-7 pt-5 flex flex-wrap items-center justify-between gap-3">
-                <div className="flex items-center gap-2 text-xs tabular-nums">
-                  <span
-                    className={`font-semibold tracking-wide ${
-                      isVortex ? 'text-neutral-400' : 'text-slate-500 dark:text-slate-400'
-                    }`}
-                  >
-                    Bienvenue
-                  </span>
-                  <span className={isVortex ? 'text-neutral-700' : 'text-slate-300 dark:text-slate-700'} aria-hidden="true">·</span>
-                  <span className={`font-medium ${isVortex ? 'text-neutral-300' : 'text-slate-600 dark:text-slate-300'}`}>
-                    {mode}
-                  </span>
-                </div>
-
-                <div className="flex items-center gap-2.5 text-xs tabular-nums">
-                  {isConnected && (
-                    <button
-                      type="button"
-                      onClick={runPingTest}
-                      disabled={isPinging}
-                      className={`min-h-[34px] px-3 rounded-lg font-mono font-bold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 ${
-                        isVortex
-                          ? 'bg-emerald-500/15 hover:bg-emerald-500/20 text-emerald-300'
-                          : 'bg-emerald-500/10 hover:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
-                      }`}
-                      title="Retester la latence"
-                    >
-                      <Activity size={13} />
-                      <span>{isPinging ? '...' : pingLatency ? `${pingLatency} ms` : 'Ping'}</span>
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => setActiveTab('hotspot')}
-                    className={`min-h-[34px] px-3 rounded-lg font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 ${
-                      hotspotEnabled
-                        ? 'bg-emerald-500 text-white hover:bg-emerald-600'
-                        : isVortex
-                        ? 'bg-neutral-900 border border-neutral-700 text-white hover:bg-neutral-800'
-                        : 'bg-slate-100 dark:bg-[#18233C] text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-[#18233C]'
-                    }`}
-                  >
-                    <Wifi size={13} />
-                    <span>{hotspotEnabled ? 'Hotspot actif' : 'Partager VPN'}</span>
-                  </button>
-                </div>
-              </div>
-
-              {/* Headline & Brand Anchor */}
-              <div className="relative z-10 px-6 pt-3 text-center">
-                <h1
-                  className={`text-2xl sm:text-3xl font-extrabold tracking-tight text-balance ${
-                    isVortex ? 'text-white' : 'text-slate-900 dark:text-white'
-                  }`}
-                >
-                  Activez votre accès
-                </h1>
+              {/* Headline Activation Status */}
+              <div className="relative z-10 px-6 pt-6 text-center">
                 <div
-                  className={`mt-1.5 text-xs font-semibold tracking-wider ${
-                    isVortex ? 'text-neutral-400' : 'text-slate-500 dark:text-slate-400'
+                  className={`text-[10.5px] font-bold tracking-[0.2em] uppercase ${
+                    config ? 'text-emerald-300' : 'text-sky-200/80'
                   }`}
                 >
-                  XB TUNNEL
-                  {config?.name ? (
-                    <>
-                      <span className="mx-1.5" aria-hidden="true">·</span>
-                      <span>{config.name}</span>
-                    </>
-                  ) : null}
+                  {config ? 'STATUT DU COMPTE' : 'BIENVENUE'}
                 </div>
+                <h1
+                  className={`mt-1 text-xl sm:text-2xl font-extrabold tracking-tight ${
+                    panelSyncStatus === 'suspended'
+                      ? 'text-red-400'
+                      : config
+                      ? 'text-emerald-300'
+                      : 'text-[#F0F9FF]'
+                  }`}
+                >
+                  {panelSyncStatus === 'suspended'
+                    ? 'Accès suspendu'
+                    : config
+                    ? 'Accès activé avec succès ✅'
+                    : 'Activez votre accès'}
+                </h1>
               </div>
 
-              {/* Centerpiece Concentric VORTEX POWER BUTTON */}
+              {/* Centerpiece Concentric BLEU CIEL VORTEX POWER BUTTON */}
               <div className="relative z-10 mt-3 mb-2 flex flex-col items-center justify-center">
                 <ElectricConnectButton
                   isConnected={isConnected}
@@ -2749,24 +2547,17 @@ export default function App() {
                   isVortex={isVortex}
                 />
 
-                {/* Tap to connect Callout */}
-                <div className="px-6 mt-2 text-center space-y-1">
+                <div className="px-6 mt-2 text-center">
                   <p
-                    className={`text-lg sm:text-xl font-extrabold tracking-tight flex items-center justify-center gap-2 ${
+                    className={`text-base sm:text-lg font-extrabold tracking-tight flex items-center justify-center gap-2 ${
                       panelSyncStatus === 'suspended'
-                        ? 'text-red-500'
+                        ? 'text-red-400'
                         : isConnected
                         ? 'text-emerald-400'
-                        : isConnecting
-                        ? isVortex
-                          ? 'text-white'
-                          : 'text-blue-500'
-                        : isVortex
-                        ? 'text-white'
-                        : 'text-slate-900 dark:text-white'
+                        : 'text-[#F0F9FF]'
                     }`}
                   >
-                    {isConnected && <ShieldCheck size={19} className="text-emerald-400" />}
+                    {isConnected && <ShieldCheck size={18} className="text-emerald-400" />}
                     <span>
                       {panelSyncStatus === 'suspended'
                         ? 'Accès suspendu'
@@ -2779,133 +2570,85 @@ export default function App() {
                   </p>
                 </div>
 
-                {/* Connection Time Card (matching screenshot) */}
-                <div
-                  className={`mx-auto mt-4 w-[calc(100%-2rem)] sm:w-full sm:max-w-md px-5 py-3.5 rounded-2xl border flex items-center justify-between gap-4 ${
-                    isVortex
-                      ? 'bg-[#101010] border-neutral-800'
-                      : 'bg-slate-50 dark:bg-[#0B1120] border-slate-200 dark:border-[#1E2D4A]'
-                  }`}
-                >
-                  <div className="flex items-center gap-2.5 text-sm font-medium">
-                    <Clock
-                      size={18}
-                      className={isVortex ? 'text-neutral-400' : 'text-slate-500 dark:text-slate-400'}
-                    />
-                    <span className={isVortex ? 'text-neutral-300' : 'text-slate-600 dark:text-slate-300'}>
-                      Temps de connexion
-                    </span>
+                {/* Compact Connection Time Card (00:00:00) */}
+                <div className="mx-auto mt-3.5 w-[calc(100%-2rem)] sm:w-full sm:max-w-md px-4 py-2 rounded-xl border bg-[#042136] border-[#145B7A] flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-2 text-xs font-semibold text-sky-100">
+                    <Clock size={15} className="text-sky-300" />
+                    <span>Temps de connexion</span>
                   </div>
                   <span
-                    className={`font-mono text-xl sm:text-2xl font-extrabold tracking-wider tabular-nums ${
-                      isConnected
-                        ? 'text-emerald-400'
-                        : isVortex
-                        ? 'text-white'
-                        : 'text-slate-900 dark:text-white'
+                    className={`font-mono text-base font-extrabold tracking-wider tabular-nums ${
+                      isConnected ? 'text-emerald-300' : 'text-white'
                     }`}
                   >
                     {formatDuration(sessionSeconds)}
                   </span>
                 </div>
-
-                {/* Plain Status Caption + Contact */}
-                <div className="mt-3 text-center space-y-1">
-                  <p
-                    className={`text-xs font-semibold ${
-                      panelSyncStatus === 'suspended'
-                        ? 'text-red-500'
-                        : isConnected
-                        ? 'text-emerald-400'
-                        : isVortex
-                        ? 'text-neutral-400'
-                        : 'text-slate-500 dark:text-slate-400'
-                    }`}
-                  >
-                    {panelSyncStatus === 'suspended'
-                      ? 'Accès suspendu'
-                      : isConnected
-                      ? `Protégé · DNS ${advancedSettings.dnsServer} · ${
-                          advancedSettings.splitTunnelMode === 'bypass'
-                            ? SPLIT_TUNNEL_APPS.length - advancedSettings.excludedApps.length
-                            : advancedSettings.excludedApps.length
-                        }/${SPLIT_TUNNEL_APPS.length} apps`
-                      : 'Non protégé'}
-                  </p>
-                  <a
-                    href="https://wa.me/237687960259"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className={`inline-block text-xs font-mono font-semibold hover:underline tabular-nums ${
-                      isVortex ? 'text-neutral-400 hover:text-white' : 'text-sky-600 dark:text-sky-400'
-                    }`}
-                  >
-                    Num du dev : 237687960259
-                  </a>
-                </div>
               </div>
 
-              {/* Pro Live Speed Readout Strip */}
-              <div
-                className={`relative z-10 mx-4 sm:mx-6 mt-4 mb-5 grid grid-cols-2 divide-x rounded-2xl border ${
-                  isVortex
-                    ? 'bg-[#0C0C0C] border-neutral-800 divide-neutral-800'
-                    : 'bg-slate-50 dark:bg-[#0B1120] border-slate-200 dark:border-[#1E2D4A] divide-slate-200/80 dark:divide-[#1E2D4A]'
-                }`}
-              >
-                <div className="px-4 sm:px-6 py-3.5 flex items-center justify-between gap-2">
+              {/* Compact Live Speed Readout Strip */}
+              <div className="relative z-10 mx-4 sm:mx-auto sm:max-w-md mt-2.5 grid grid-cols-2 divide-x rounded-xl border bg-[#042136] border-[#145B7A] divide-[#145B7A]">
+                <div className="px-3 py-2 flex items-center justify-between gap-2">
                   <div className="min-w-0">
-                    <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400 block">
+                    <span className="text-[10px] font-semibold text-sky-300/90 block">
                       Téléchargement
                     </span>
-                    <span className="font-mono text-base sm:text-lg font-extrabold text-slate-900 dark:text-white tabular-nums block">
+                    <span className="font-mono text-sm font-extrabold text-white tabular-nums block">
                       {formatSpeed(downloadSpeed)}
                     </span>
-                    <span className="font-mono text-[10.5px] text-slate-500 dark:text-slate-400 tabular-nums">
-                      {isConnected ? `${formatMbps(downloadSpeed)} · ${formatBytes(sessionDownBytes)}` : 'En veille'}
-                    </span>
                   </div>
-                  <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
-                    isConnected
-                      ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
-                      : 'bg-slate-200/70 dark:bg-[#18233C] text-slate-400'
-                  }`}>
-                    <ArrowDown size={18} strokeWidth={2.4} />
+                  <div
+                    className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 ${
+                      isConnected ? 'bg-emerald-500/20 text-emerald-400' : 'bg-[#0B3954] text-sky-300'
+                    }`}
+                  >
+                    <ArrowDown size={14} strokeWidth={2.5} />
                   </div>
                 </div>
-                <div className="px-4 sm:px-6 py-3.5 flex items-center justify-between gap-2">
+                <div className="px-3 py-2 flex items-center justify-between gap-2">
                   <div className="min-w-0">
-                    <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400 block">
+                    <span className="text-[10px] font-semibold text-sky-300/90 block">
                       Envoi
                     </span>
-                    <span className="font-mono text-base sm:text-lg font-extrabold text-slate-900 dark:text-white tabular-nums block">
+                    <span className="font-mono text-sm font-extrabold text-white tabular-nums block">
                       {formatSpeed(uploadSpeed)}
                     </span>
-                    <span className="font-mono text-[10.5px] text-slate-500 dark:text-slate-400 tabular-nums">
-                      {isConnected ? `${formatMbps(uploadSpeed)} · ${formatBytes(sessionUpBytes)}` : 'En veille'}
-                    </span>
                   </div>
-                  <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
-                    isConnected
-                      ? 'bg-sky-500/15 text-sky-600 dark:text-sky-400'
-                      : 'bg-slate-200/70 dark:bg-[#18233C] text-slate-400'
-                  }`}>
-                    <ArrowUp size={18} strokeWidth={2.4} />
+                  <div
+                    className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 ${
+                      isConnected ? 'bg-sky-500/20 text-sky-400' : 'bg-[#0B3954] text-sky-300'
+                    }`}
+                  >
+                    <ArrowUp size={14} strokeWidth={2.5} />
                   </div>
                 </div>
               </div>
-            </section>
 
-            {/* REAL LIVE TELEMETRY GRAPH CARD */}
-            <section className="rounded-3xl bg-white dark:bg-[#111A2E] border border-slate-200 dark:border-[#1E2D4A]/90 p-5 sm:p-6 shadow-sm">
-              <TrafficChart
-                uploadSeries={uploadSeries}
-                downloadSeries={downloadSeries}
-                uploadSpeed={uploadSpeed}
-                downloadSpeed={downloadSpeed}
-                isConnected={isConnected}
-                isBlue={isBlue}
-              />
+              {/* Plain Status Caption + Dev Signature */}
+              <div className="mt-2.5 mb-5 text-center space-y-0.5 relative z-10">
+                <p
+                  className={`text-[11px] font-semibold ${
+                    panelSyncStatus === 'suspended'
+                      ? 'text-red-400'
+                      : isConnected
+                      ? 'text-emerald-400'
+                      : 'text-sky-300/80'
+                  }`}
+                >
+                  {panelSyncStatus === 'suspended'
+                    ? 'Accès suspendu'
+                    : isConnected
+                    ? `Protégé · DNS ${advancedSettings.dnsServer}`
+                    : 'Non protégé'}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setShowWelcomeModal(true)}
+                  className="text-[11px] font-bold text-sky-400 hover:text-sky-200 hover:underline transition-colors"
+                >
+                  Num dev : 687960259
+                </button>
+              </div>
             </section>
 
             {/* LOWER GRID: Circular Quota Ring + Split Tunneling Apps Quick Access (+ Activation ID before activation) */}
@@ -3755,30 +3498,25 @@ export default function App() {
       )}
 
       {/* Clean Minimal Footer */}
-      <footer className="max-w-6xl w-full mx-auto px-4 sm:px-6 pt-8 pb-4 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
+      <footer className="max-w-6xl w-full mx-auto px-4 sm:px-6 pt-8 pb-4 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-sky-200/75">
         <div className="flex items-center gap-2 font-medium">
           <RoundAppLogo size={18} isConnected={isConnected} />
-          <span>Orange VPN · Propulsé par @kcorp-tech</span>
+          <span>XB TUNNEL · Num dev : 687960259</span>
         </div>
         <div className="flex items-center gap-3">
-          <a
-            href="https://wa.me/237687960259"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="hover:text-blue-500 transition-colors"
+          <button
+            type="button"
+            onClick={() => setShowWelcomeModal(true)}
+            className="hover:text-sky-300 transition-colors"
           >
-            Contact DEV
-          </a>
+            Guide d’activation
+          </button>
         </div>
       </footer>
 
-      {/* Mobile Bottom Navigation Bar (<= 64px height, <= 15% mobile viewport) */}
+      {/* Mobile Bottom Navigation Capsule (Bleu Ciel Pro) */}
       <nav
-        className={`lg:hidden fixed bottom-0 left-0 right-0 z-40 h-16 backdrop-blur-md border-t grid grid-cols-4 items-center px-2 ${
-          isVortex
-            ? 'bg-[#0A0A0A]/95 border-neutral-800'
-            : 'bg-white/95 dark:bg-[#0B1120]/95 border-slate-200 dark:border-[#1E2D4A]'
-        }`}
+        className="lg:hidden fixed bottom-2.5 left-3 right-3 z-40 rounded-[26px] border border-[#145B7A] bg-[#062135]/95 backdrop-blur-md shadow-[0_10px_28px_rgba(0,0,0,0.5)] px-2 py-2 grid grid-cols-4 items-center"
         aria-label="Navigation mobile"
       >
         {[
@@ -3793,30 +3531,20 @@ export default function App() {
             <button
               key={item.id}
               onClick={() => setActiveTab(item.id as NavTab)}
-              className="h-full flex flex-col items-center justify-center gap-0.5 transition-colors"
+              className="flex flex-col items-center justify-center gap-1 transition-colors"
             >
               <span
-                className={`w-10 h-8 rounded-xl flex items-center justify-center transition-all ${
+                className={`w-11 h-9 rounded-2xl flex items-center justify-center border transition-all ${
                   active
-                    ? isVortex
-                      ? 'bg-white text-black shadow-[0_4px_14px_rgba(255,255,255,0.25)]'
-                      : 'bg-blue-600 text-white shadow-sm'
-                    : isVortex
-                    ? 'bg-neutral-900 text-neutral-400'
-                    : 'text-slate-500 dark:text-slate-400'
+                    ? 'bg-sky-500 border-sky-300 text-white shadow-[0_0_16px_rgba(14,165,233,0.48)]'
+                    : 'bg-[#0B324C] border-[#145B7A] text-sky-300'
                 }`}
               >
                 <Icon size={17} strokeWidth={active ? 2.4 : 2} />
               </span>
               <span
-                className={`text-[10.5px] leading-tight ${
-                  active
-                    ? isVortex
-                      ? 'text-white font-bold'
-                      : 'text-blue-600 dark:text-blue-400 font-semibold'
-                    : isVortex
-                    ? 'text-neutral-500 font-medium'
-                    : 'text-slate-500 dark:text-slate-400 font-medium'
+                className={`text-[10px] leading-tight ${
+                  active ? 'text-white font-bold' : 'text-sky-200/75 font-medium'
                 }`}
               >
                 {item.label}
@@ -3824,11 +3552,7 @@ export default function App() {
               <span
                 aria-hidden="true"
                 className={`h-[2.5px] rounded-full transition-all duration-200 ${
-                  active
-                    ? isVortex
-                      ? 'w-5 bg-white'
-                      : 'w-5 bg-blue-600 dark:bg-blue-400'
-                    : 'w-0 bg-transparent'
+                  active ? 'w-5 bg-sky-400' : 'w-0 bg-transparent'
                 }`}
               />
             </button>
@@ -3936,26 +3660,39 @@ export default function App() {
             </button>
 
             <div className="flex flex-col items-center text-center space-y-2 pt-1">
-              <RoundAppLogo size={58} isConnected={isConnected} className="shadow-[0_10px_28px_rgba(37,99,235,0.30)]" />
-              <h2 className="text-xl font-extrabold text-slate-900 dark:text-white">
-                Bienvenue sur Orange VPN
+              <RoundAppLogo size={58} isConnected={isConnected} className="shadow-[0_10px_28px_rgba(14,165,233,0.35)]" />
+              <h2 className="text-xl font-extrabold text-white">
+                Guide d’activation XB TUNNEL
               </h2>
-              <p className="text-xs text-slate-500 dark:text-slate-400 max-w-xs leading-relaxed">
-                Votre client réseau chiffré, rapide et simple d’utilisation, propulsé par <strong className="text-blue-500">@kcorp-tech</strong>.
+              <p className="text-xs font-bold text-sky-400">
+                Num dev : 687960259
               </p>
             </div>
 
-            <div className="rounded-2xl bg-slate-50 dark:bg-[#0B1120] border border-slate-200/80 dark:border-[#1E2D4A] p-4 space-y-2.5 text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
-              <div className="font-bold text-slate-900 dark:text-white">Démarrage rapide</div>
-              <p>
-                1. Envoyez votre identifiant appareil (<code className="text-blue-500">OR-XXXX-XXXX</code>) à l’administrateur pour activer votre accès.
-              </p>
-              <p>
-                2. Votre configuration est poussée automatiquement depuis le panel administrateur (aucune importation manuelle).
-              </p>
-              <p>
-                3. Touchez le logo rond central pour ouvrir votre tunnel chiffré.
-              </p>
+            <div className="rounded-2xl bg-[#042236] border border-sky-400/40 px-3.5 py-2.5 flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <div className="text-[9.5px] font-bold tracking-widest text-sky-300 uppercase">
+                  Votre ID Appareil
+                </div>
+                <div className="font-mono text-sm font-extrabold text-white truncate">
+                  {installationId}
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={copyAppId}
+                className="px-3 py-1.5 rounded-xl bg-sky-400 hover:bg-sky-300 text-[#021A2B] text-xs font-extrabold inline-flex items-center gap-1.5 shrink-0 transition-colors"
+              >
+                {copiedId ? <Check size={13} /> : <Copy size={13} />}
+                <span>{copiedId ? 'Copié' : 'Copier'}</span>
+              </button>
+            </div>
+
+            <div className="rounded-2xl bg-[#0B3954] border border-[#145B7A] p-4 space-y-2 text-xs text-sky-100 leading-relaxed">
+              <div className="font-bold text-white">Comment activer votre accès ?</div>
+              <p>1. Copiez votre ID appareil unique ci-dessus (ou dans l’onglet Réglages).</p>
+              <p>2. Transmettez cet ID au support pour validation et attribution de votre accès sécurisé.</p>
+              <p>3. Dès validation, XB TUNNEL affiche « Accès activé avec succès ✅ » automatiquement.</p>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
@@ -4284,8 +4021,6 @@ export default function App() {
             safeStorageSet('orange_total_quota_gb', val.toString());
           }}
           formatQuotaLabel={formatQuotaLabel}
-          themeMode={themeMode}
-          onThemeModeChange={setThemeMode}
           settings={advancedSettings}
           onUpdateSettings={(patch) => {
             updateAdvancedSettings(patch);

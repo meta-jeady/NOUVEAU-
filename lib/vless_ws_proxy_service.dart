@@ -361,7 +361,7 @@ class VlessWsProxyService {
   static const int _maxConcurrentRelays = 128;
   static const Duration _minEvictIdle = Duration(seconds: 15);
   static const Duration _relayIdleTimeout = Duration(seconds: 120);
-  static const int _maxPendingWriteBytes = 512 * 1024;
+  static const int _maxPendingWriteBytes = 1024 * 1024;
   static const int _maxConsecutivePingFailuresBeforeReconnect = 3;
 
   bool get isRunning => _isRunning;
@@ -632,11 +632,11 @@ class VlessWsProxyService {
       'policy': {
         'levels': {
           '0': {
-            'handshake': 8,
+            'handshake': 4,
             'connIdle': 300,
-            'uplinkOnly': 2,
-            'downlinkOnly': 5,
-            'bufferSize': 32,
+            'uplinkOnly': 1,
+            'downlinkOnly': 2,
+            'bufferSize': 512,
           },
         },
       },
@@ -694,7 +694,7 @@ class VlessWsProxyService {
             'security': 'none',
             'sockopt': {
               'tcpNoDelay': true,
-              'tcpKeepAliveInterval': 15,
+              'tcpKeepAliveInterval': 10,
               'tcpFastOpen': false,
             },
             'wsSettings': {
