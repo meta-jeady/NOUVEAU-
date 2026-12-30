@@ -135,12 +135,7 @@ export function parseVlessUri(rawUrl: string): ParsedVlessUri | null {
     const fp = params['fp'] ? safeDecodeURIComponent(params['fp']).trim() : '';
     const alpn = params['alpn'] ? safeDecodeURIComponent(params['alpn']).trim() : '';
     const rawAllowInsecure = (params['allowinsecure'] || '').toLowerCase();
-    const isFrontedSni =
-      security === 'tls' && sni.length > 0 && sni.toLowerCase() !== server.toLowerCase();
-    const allowInsecure =
-      rawAllowInsecure === '1' ||
-      rawAllowInsecure === 'true' ||
-      (rawAllowInsecure === '' && isFrontedSni);
+    const allowInsecure = rawAllowInsecure === '1' || rawAllowInsecure === 'true';
     const name = rawHash ? safeDecodeURIComponent(rawHash) : 'XB TUNNEL Profile';
 
     const host = rawHostParam || sni || server;

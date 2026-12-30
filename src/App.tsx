@@ -43,14 +43,12 @@ import {
   Droplet,
   Palette,
   ChevronDown,
-  Clock,
-  Film
+  Clock
 } from 'lucide-react';
 import { onAuthStateChanged, User as FirebaseUser } from 'firebase/auth';
 import { doc, onSnapshot, serverTimestamp, updateDoc } from 'firebase/firestore';
 import { auth, db, handleFirestoreError, OperationType } from './firebase';
 import { VpsAdminPanel } from './components/VpsAdminPanel';
-import { CinemaHub } from './components/CinemaHub';
 import { ElectricConnectButton } from './components/ElectricConnectButton';
 import { SettingsModal, SPLIT_TUNNEL_APPS, VpnAdvancedSettings } from './components/SettingsModal';
 import { DEFAULT_HOST_PLACEHOLDER, DEFAULT_VLESS_TEMPLATE, generateDeviceId, parseVlessUri } from './utils/vless';
@@ -1106,7 +1104,6 @@ export default function App() {
 
   // Other Modals & Input
   const [showSettings, setShowSettings] = useState(false);
-  const [showCinemaHub, setShowCinemaHub] = useState(false);
   const [showPasteModal, setShowPasteModal] = useState(false);
   const [manualInputText, setManualInputText] = useState('');
   const [snackMessage, setSnackMessage] = useState<string | null>(null);
@@ -2430,13 +2427,6 @@ export default function App() {
               )}
             </button>
             <button
-              onClick={() => setShowCinemaHub(true)}
-              className="min-h-[38px] px-3 flex items-center gap-2 rounded-lg bg-sky-500/20 hover:bg-sky-500/30 text-sky-200 text-xs font-semibold border border-sky-400/50 transition-colors whitespace-nowrap shrink-0"
-            >
-              <Film size={14} />
-              <span>Cinéma</span>
-            </button>
-            <button
               onClick={() => setShowSettings(true)}
               className="min-h-[38px] px-3 flex items-center gap-2 rounded-lg bg-[#0B3954] hover:bg-[#0E4A6C] text-sky-50 text-xs font-semibold border border-[#145B7A] transition-colors whitespace-nowrap shrink-0"
             >
@@ -3526,7 +3516,7 @@ export default function App() {
 
       {/* Mobile Bottom Navigation Capsule (Bleu Ciel Pro) */}
       <nav
-        className="lg:hidden fixed bottom-2.5 left-3 right-3 z-40 rounded-[26px] border border-[#145B7A] bg-[#062135]/95 backdrop-blur-md shadow-[0_10px_28px_rgba(0,0,0,0.5)] px-1.5 py-2 grid grid-cols-5 items-center"
+        className="lg:hidden fixed bottom-2.5 left-3 right-3 z-40 rounded-[26px] border border-[#145B7A] bg-[#062135]/95 backdrop-blur-md shadow-[0_10px_28px_rgba(0,0,0,0.5)] px-2 py-2 grid grid-cols-4 items-center"
         aria-label="Navigation mobile"
       >
         {[
@@ -3568,29 +3558,6 @@ export default function App() {
             </button>
           );
         })}
-        <button
-          onClick={() => setShowCinemaHub(true)}
-          className="flex flex-col items-center justify-center gap-1 transition-colors"
-        >
-          <span
-            className={`w-10 h-9 rounded-2xl flex items-center justify-center border transition-all ${
-              showCinemaHub || isConnected
-                ? 'bg-emerald-500 border-emerald-300 text-white shadow-[0_0_16px_rgba(16,185,129,0.45)]'
-                : 'bg-[#0B324C] border-[#145B7A] text-sky-300'
-            }`}
-          >
-            <Film size={16} strokeWidth={2.2} />
-          </span>
-          <span className="text-[10px] leading-tight text-sky-200/90 font-semibold">
-            Cinéma
-          </span>
-          <span
-            aria-hidden="true"
-            className={`h-[2.5px] rounded-full transition-all duration-200 ${
-              showCinemaHub ? 'w-5 bg-emerald-400' : 'w-0 bg-transparent'
-            }`}
-          />
-        </button>
       </nav>
 
       {/* ================================================================ */}
@@ -4130,16 +4097,6 @@ export default function App() {
           </div>
         </div>
       )}
-
-      <CinemaHub
-        isOpen={showCinemaHub}
-        onClose={() => setShowCinemaHub(false)}
-        isConnected={isConnected}
-        installationId={installationId}
-        userName={userName}
-        authUser={firebaseUser}
-        onNotify={showToast}
-      />
     </div>
   );
 }

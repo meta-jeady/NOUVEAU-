@@ -9,7 +9,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 const String kModeVlessWsProxy =
     'VLess • Websocket SSL/TLS • Proxy -> Target';
 
-/// Modèle contenant uniquement les 7 champs demandés pour ce mode.
+/// Modèle contenant les paramètres du mode VLess WebSocket Proxy -> Target.
 class VlessWsProxyConfig {
   final String targetServer;
   final String uuid;
@@ -18,6 +18,9 @@ class VlessWsProxyConfig {
   final String headerHost;
   final String proxy;
   final String payload;
+  /// Désactivé par défaut pour vérifier strictement les certificats TLS.
+  /// Activé uniquement si le profil utilisateur le demande explicitement (`allowInsecure=1`).
+  final bool allowInsecureTls;
 
   const VlessWsProxyConfig({
     this.targetServer = '',
@@ -27,6 +30,7 @@ class VlessWsProxyConfig {
     this.headerHost = '',
     this.proxy = '',
     this.payload = '',
+    this.allowInsecureTls = false,
   });
 
   static const String _prefTargetServer = 'vwp_target_server';
@@ -36,28 +40,22 @@ class VlessWsProxyConfig {
   static const String _prefHeaderHost = 'vwp_header_host';
   static const String _prefProxy = 'vwp_proxy';
   static const String _prefPayload = 'vwp_payload';
+  static const String _prefAllowInsecureTls = 'vwp_allow_insecure_tls';
 
   static const String uriScheme = 'vless-proxy://';
+  static const int maxConfigLength = 65536;
 
-  static const String defaultTargetServer = 'alt13.yt3.ggpht.com:443';
-  static const String defaultUuid = 'd8a6b1c2-3f4e-4a5b-8c9d-1e2f3a4b5c6d';
-  static const String defaultPath = '/@kcorp-tech237';
-  static const String defaultSni = 'alt13.yt3.ggpht.com';
-  static const String defaultHeaderHost = 'kcorp-deployer.ai.studio';
-  static const String defaultProxy = '157.240.196.32:8080';
+  // Aucune donnée opérateur, IP proxy, UUID ou SNI privé n'est codé en dur.
+  static const String defaultTargetServer = '';
+  static const String defaultUuid = '';
+  static const String defaultPath = '/';
+  static const String defaultSni = '';
+  static const String defaultHeaderHost = '';
+  static const String defaultProxy = '';
   static const String defaultPayloadTemplate =
-      'CONNECT [host_port] HTTP/1.1[crlf]user-agent: FBAV/0.0.0[crlf]x-iorg-bsid: @qaysarshansez[crlf][crlf]';
+      'CONNECT [host_port] HTTP/1.1[crlf]Host: [host_port][crlf][crlf]';
 
-  /// Profil serveur pré-chargé (activable depuis le Panel VPS en temps réel).
-  static const VlessWsProxyConfig defaultPreset = VlessWsProxyConfig(
-    targetServer: defaultTargetServer,
-    uuid: defaultUuid,
-    path: defaultPath,
-    sni: defaultSni,
-    headerHost: defaultHeaderHost,
-    proxy: defaultProxy,
-    payload: defaultPayloadTemplate,
-  );
+  static const VlessWsProxyConfig defaultPreset = VlessWsProxyConfig();
 
   static bool isProxyUri(String raw) =>
       raw.trim().toLowerCase().startsWith(uriScheme);
@@ -75,6 +73,7 @@ class VlessWsProxyConfig {
       'host': effectiveHeaderHost,
       'proxy': proxy.trim(),
       'payload': payload.trim().isEmpty ? defaultPayloadTemplate : payload,
+      if (allowInsecureTls) 'allowInsecure': '1',
     };
     final query = qp.entries
         .map((e) =>
@@ -87,7 +86,7 @@ class VlessWsProxyConfig {
   /// Parse une URI `vless-proxy://uuid@target:port?path=...&sni=...&host=...&proxy=...&payload=...#tag`.
   static VlessWsProxyConfig? fromUri(String raw) {
     final trimmed = raw.trim();
-    if (!isProxyUri(trimmed)) return null;
+    if (trimmed.length > maxConfigLength || !isProxyUri(trimmed)) return null;
     try {
       final body = trimmed.substring(uriScheme.length);
       final hashIdx = body.indexOf('#');
@@ -118,6 +117,9 @@ class VlessWsProxyConfig {
         }
       }
 
+      final allowRaw = (params['allowinsecure'] ?? '').trim().toLowerCase();
+      final allowInsecureTls = allowRaw == '1' || allowRaw == 'true';
+
       return VlessWsProxyConfig(
         targetServer: targetServer,
         uuid: uuid,
@@ -129,6 +131,7 @@ class VlessWsProxyConfig {
         payload: (params['payload'] ?? '').isNotEmpty
             ? params['payload']!
             : defaultPayloadTemplate,
+        allowInsecureTls: allowInsecureTls,
       );
     } catch (_) {
       return null;
@@ -145,6 +148,7 @@ class VlessWsProxyConfig {
       headerHost: p.getString(_prefHeaderHost) ?? '',
       proxy: p.getString(_prefProxy) ?? '',
       payload: p.getString(_prefPayload) ?? '',
+      allowInsecureTls: p.getBool(_prefAllowInsecureTls) ?? false,
     );
   }
 
@@ -157,6 +161,7 @@ class VlessWsProxyConfig {
     await p.setString(_prefHeaderHost, headerHost.trim());
     await p.setString(_prefProxy, proxy.trim());
     await p.setString(_prefPayload, payload);
+    await p.setBool(_prefAllowInsecureTls, allowInsecureTls);
   }
 
   static Future<void> clearPrefs() async {
@@ -168,6 +173,7 @@ class VlessWsProxyConfig {
     await p.remove(_prefHeaderHost);
     await p.remove(_prefProxy);
     await p.remove(_prefPayload);
+    await p.remove(_prefAllowInsecureTls);
   }
 
   /// Normalise un chemin WebSocket (assure le `/` initial).
@@ -299,13 +305,16 @@ class VlessWsProxyConfig {
   /// Valide la présence et le format des champs indispensables.
   String? validate() {
     if (parsedTarget == null) {
-      return 'Champ "target server" invalide (ex: alt13.yt3.ggpht.com:443)';
+      return 'Champ "target server" invalide (format attendu : hote:port)';
     }
     if (uuid.trim().isEmpty) {
       return 'Champ "uuid" requis';
     }
     if (parsedProxy == null) {
-      return 'Champ "proxy" invalide (ex: 157.240.196.32:8080)';
+      return 'Champ "proxy" invalide (format attendu : ip_ou_hote:port)';
+    }
+    if (payload.length > 8192) {
+      return 'Champ "payload" trop volumineux (> 8 Ko)';
     }
     return null;
   }
@@ -465,6 +474,7 @@ class VlessWsProxyService {
     required void Function(String message) onLog,
     void Function(String reason)? onConnectionLost,
     String dnsServer = '1.1.1.1',
+    bool blockUdp443 = true,
     int preferredHttpPort = 10809,
     int preferredSocksPort = 10808,
     Duration connectTimeout = const Duration(seconds: 15),
@@ -527,6 +537,7 @@ class VlessWsProxyService {
       final upgraded = await _waitForHttp200AndUpgradeTls(
         rawSocket: probeRaw,
         sni: effectiveTlsSni,
+        allowInsecureTls: config.allowInsecureTls,
         timeout: softProbeTimeout,
       );
       probeRaw = null; // Désormais géré par probeTls
@@ -617,11 +628,12 @@ class VlessWsProxyService {
       socksPort: _localSocksPort,
       proxyHost: proxy.host,
       dnsServer: dnsServer,
+      blockUdp443: blockUdp443,
     );
   }
 
   /// Construit la configuration JSON Xray optimisée haute vitesse
-  /// (buffers 512 KB, TCP NoDelay/FastOpen, blocage QUIC UDP 443, DNS en cache).
+  /// (buffers 512 KB, TCP NoDelay, blocage QUIC UDP 443 configurable, DNS en cache).
   String buildLocalXrayConfig({
     required int relayPort,
     required String uuid,
@@ -631,6 +643,7 @@ class VlessWsProxyService {
     int socksPort = 10808,
     String? proxyHost,
     String dnsServer = '1.1.1.1',
+    bool blockUdp443 = true,
   }) {
     final directIps = <String>[
       '127.0.0.0/8',
@@ -756,12 +769,13 @@ class VlessWsProxyService {
       'routing': {
         'domainStrategy': 'AsIs',
         'rules': [
-          {
-            'type': 'field',
-            'network': 'udp',
-            'port': '443',
-            'outboundTag': 'block',
-          },
+          if (blockUdp443)
+            {
+              'type': 'field',
+              'network': 'udp',
+              'port': '443',
+              'outboundTag': 'block',
+            },
           {
             'type': 'field',
             'ip': directIps,
@@ -1004,6 +1018,7 @@ class VlessWsProxyService {
             final upgraded = await _waitForHttp200AndUpgradeTls(
               rawSocket: candidateRaw,
               sni: effectiveTlsSni,
+              allowInsecureTls: config.allowInsecureTls,
               timeout: _streamConnectTimeout,
             );
             _activeUpstreamSockets.remove(candidateRaw);
@@ -1344,6 +1359,7 @@ class VlessWsProxyService {
       _waitForHttp200AndUpgradeTls({
     required RawSocket rawSocket,
     required String sni,
+    required bool allowInsecureTls,
     required Duration timeout,
   }) async {
     final completer = Completer<({String statusLine, String rawHeader})>();
@@ -1465,7 +1481,7 @@ class VlessWsProxyService {
         subscription: sub,
         host: sni,
         supportedProtocols: const ['http/1.1'],
-        onBadCertificate: (_) => true,
+        onBadCertificate: allowInsecureTls ? (_) => true : null,
       ).timeout(timeout);
     } catch (_) {
       try {

@@ -15,7 +15,6 @@ import 'package:http/http.dart' as http;
 import 'package:url_launcher/url_launcher.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'vless_ws_proxy_service.dart';
-import 'cinema_page.dart';
 
 final FlutterLocalNotificationsPlugin flutterLocalNotificationsPlugin =
     FlutterLocalNotificationsPlugin();
@@ -283,7 +282,11 @@ class _OrangeVpnAppState extends State<OrangeVpnApp> {
 
 void _noopThemeChanged(int _) {}
 
-// ========== AES-256 CHIFFREMENT ==========
+// ========== OBFUSCATION FORMAT LEGACY (NON CRYPTOGRAPHIQUE) ==========
+// Conservé uniquement pour la rétrocompatibilité des liens orange://config/...
+// existants. Ne protège pas contre l'extraction depuis l'APK.
+// La migration vers Android Keystore (flutter_secure_storage) et vérification
+// serveur est documentée dans AUDIT_REPORT.md.
 final String _customKey = "orange295425368579".padRight(32, '0');
 final String _customIV = "orange_secret_iv".padRight(16, '0');
 
@@ -404,6 +407,17 @@ class _OrangeShieldPainter extends CustomPainter {
   bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }
 
+/// Machine à états explicite du moteur VPN.
+enum VpnConnectionPhase {
+  idle,
+  requestingPermission,
+  connecting,
+  connected,
+  reconnecting,
+  stopping,
+  error,
+}
+
 // ========== HOME SCREEN ==========
 class HomeScreen extends StatefulWidget {
   final int themeMode;
@@ -426,6 +440,10 @@ class _HomeScreenState extends State<HomeScreen>
   int _currentPage = 0;
 
   String statut = "DÉCONNECTÉ";
+  VpnConnectionPhase _vpnPhase = VpnConnectionPhase.idle;
+  VpnConnectionPhase get vpnPhase => _vpnPhase;
+  bool _stoppingInFlight = false;
+  int _activeHttpPort = 10809;
   final ValueNotifier<bool> _vpnConnectedNotifier = ValueNotifier<bool>(false);
   bool get estConnecte => _vpnConnectedNotifier.value;
   set estConnecte(bool value) {
@@ -507,6 +525,7 @@ class _HomeScreenState extends State<HomeScreen>
   Timer? _v2rayHealthTimer;
   bool autoReconnect = true;
   bool killSwitch = true;
+  bool blockUdp443 = true;
   String dnsServer = '1.1.1.1';
   bool _userWantsConnected = false;
   bool _isReconnecting = false;
@@ -704,6 +723,7 @@ class _HomeScreenState extends State<HomeScreen>
               _reconnectAttempts = 0;
               _isReconnecting = false;
               _v2rayConsecutiveHealthFailures = 0;
+              _vpnPhase = VpnConnectionPhase.connected;
               statut = "CONNECTÉ";
               estConnecte = true;
               enCours = false;
@@ -728,7 +748,10 @@ class _HomeScreenState extends State<HomeScreen>
             }
           } else if (state == "CONNECTING") {
             if (!_isReconnecting) {
+              _vpnPhase = VpnConnectionPhase.connecting;
               statut = "CONNEXION...";
+            } else {
+              _vpnPhase = VpnConnectionPhase.reconnecting;
             }
             enCours = true;
             estConnecte = false;
@@ -767,8 +790,10 @@ class _HomeScreenState extends State<HomeScreen>
               _isReconnecting = true;
               _rotateController.repeat();
               _electricController.repeat();
+              _vpnPhase = VpnConnectionPhase.reconnecting;
               statut = "RECONNEXION...";
             } else {
+              _vpnPhase = VpnConnectionPhase.idle;
               statut = "DÉCONNECTÉ";
               estConnecte = false;
               enCours = false;
@@ -2451,6 +2476,7 @@ class _HomeScreenState extends State<HomeScreen>
         blockedApps = p.getStringList('blockedApps') ?? [];
         autoReconnect = p.getBool('autoReconnect') ?? true;
         killSwitch = p.getBool('killSwitch') ?? true;
+        blockUdp443 = p.getBool('blockUdp443') ?? true;
         dnsServer = p.getString('dnsServer') ?? '1.1.1.1';
       });
     } catch (_) {}
@@ -2649,12 +2675,28 @@ class _HomeScreenState extends State<HomeScreen>
         detectedPath != "Personnalisé") {
       safe = safe.replaceAll(detectedPath, "*******");
     }
-    // Masquer aussi les patterns Path=... courants
+    // Masquer patterns sensibles : Path, UUID, mot de passe, jetons, payload et clés API
     safe = safe.replaceAllMapped(
-      RegExp(r'Path=[^\s,]+', caseSensitive: false),
+      RegExp(r'Path=[^\s,&]+', caseSensitive: false),
       (_) => 'Path=*******',
     );
+    safe = safe.replaceAllMapped(
+      RegExp(r'[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}'),
+      (m) {
+        final v = m.group(0) ?? '';
+        return v.length >= 8 ? '${v.substring(0, 4)}****-****' : '****';
+      },
+    );
+    safe = safe.replaceAllMapped(
+      RegExp(r'(password|passwd|token|payload|key|secret)=[^\s,&]+', caseSensitive: false),
+      (m) => '${m.group(1)}=*******',
+    );
+    safe = safe.replaceAll(
+      RegExp(r'AIza[0-9A-Za-z\-_]{20,}'),
+      'AIza*******',
+    );
     final t = DateTime.now().toString().substring(11, 19);
+    if (!mounted) return;
     setState(() => logs.add("[$t] $safe"));
   }
 
@@ -2719,6 +2761,14 @@ class _HomeScreenState extends State<HomeScreen>
         }
       }
 
+      final parsedPort = int.tryParse(port);
+      if (server.trim().isEmpty ||
+          parsedPort == null ||
+          parsedPort <= 0 ||
+          parsedPort > 65535) {
+        return null;
+      }
+
       final params = <String, String>{};
       if (rawQuery.isNotEmpty) {
         for (final pair in rawQuery.split('&')) {
@@ -2745,13 +2795,11 @@ class _HomeScreenState extends State<HomeScreen>
       final fp = params['fp'] != null ? _normalizeUuid(params['fp']!) : '';
       final alpn = params['alpn'] != null ? _normalizeUuid(params['alpn']!) : '';
       final rawAllowInsecure = (params['allowinsecure'] ?? '').toLowerCase();
-      final isFrontedSni = security == 'tls' &&
-          sni.isNotEmpty &&
-          sni.toLowerCase() != server.toLowerCase();
-      final allowInsecure = rawAllowInsecure == '1' ||
-          rawAllowInsecure == 'true' ||
-          (rawAllowInsecure.isEmpty && isFrontedSni);
-      final name = rawHash.isNotEmpty ? _normalizeUuid(rawHash) : 'Orange VLESS Profil';
+      // Sécurité : validation TLS activée par défaut. allowInsecure uniquement si
+      // explicitement demandé dans le profil (allowInsecure=1 ou true).
+      final allowInsecure =
+          rawAllowInsecure == '1' || rawAllowInsecure == 'true';
+      final name = rawHash.isNotEmpty ? _normalizeUuid(rawHash) : 'XB TUNNEL Profil';
 
       return {
         'uuid': uuid,
@@ -2775,19 +2823,52 @@ class _HomeScreenState extends State<HomeScreen>
     }
   }
 
+  /// Teste l'accès Internet réellement routé via le proxy HTTP local du tunnel
+  /// (`127.0.0.1:$_activeHttpPort`), afin de distinguer l'état du service VPN
+  /// Android, la disponibilité du proxy et l'accès Internet réel dans le tunnel.
+  Future<int?> _probeTunnelHttpLatency({
+    required String url,
+    required Duration timeout,
+  }) async {
+    HttpClient? client;
+    final sw = Stopwatch()..start();
+    try {
+      client = HttpClient();
+      client.connectionTimeout = timeout;
+      client.findProxy = (_) => 'PROXY 127.0.0.1:$_activeHttpPort';
+      final req = await client.getUrl(Uri.parse(url)).timeout(timeout);
+      req.headers.set(HttpHeaders.connectionHeader, 'close');
+      final resp = await req.close().timeout(timeout);
+      await resp.drain<void>();
+      sw.stop();
+      if (resp.statusCode == 204 || resp.statusCode == 200) {
+        return sw.elapsedMilliseconds;
+      }
+      return null;
+    } catch (_) {
+      sw.stop();
+      return null;
+    } finally {
+      try {
+        client?.close(force: true);
+      } catch (_) {}
+    }
+  }
+
   Future<void> _verifyTunnelConnectivity() async {
     try {
       await Future.delayed(const Duration(seconds: 2));
       if (!mounted || !estConnecte) return;
-      final sw = Stopwatch()..start();
-      final resp = await http
-          .get(Uri.parse('https://cp.cloudflare.com/generate_204'))
-          .timeout(const Duration(seconds: 6));
-      sw.stop();
+      final latency = await _probeTunnelHttpLatency(
+        url: 'https://cp.cloudflare.com/generate_204',
+        timeout: const Duration(seconds: 6),
+      );
       if (!mounted || !estConnecte) return;
-      if (resp.statusCode == 204 || resp.statusCode == 200) {
+      if (latency != null) {
         _v2rayConsecutiveHealthFailures = 0;
-        addLog("✓ Trafic Internet vérifié (${sw.elapsedMilliseconds} ms)");
+        addLog("✓ Service VPN actif • Internet vérifié via tunnel ($latency ms)");
+      } else {
+        addLog("Service VPN actif • Vérification Internet via tunnel en attente");
       }
     } catch (_) {
       // Silencieux : la surveillance continue gère la reconnexion automatique
@@ -2818,18 +2899,17 @@ class _HomeScreenState extends State<HomeScreen>
     if (_v2rayHealthInFlight || !mounted || !estConnecte) return;
     _v2rayHealthInFlight = true;
     try {
-      final resp = await http
-          .get(Uri.parse('http://connectivitycheck.gstatic.com/generate_204'))
-          .timeout(const Duration(seconds: 10));
-      if (resp.statusCode == 204 || resp.statusCode == 200) {
+      final latency = await _probeTunnelHttpLatency(
+        url: 'http://connectivitycheck.gstatic.com/generate_204',
+        timeout: const Duration(seconds: 10),
+      );
+      if (latency != null) {
         _v2rayConsecutiveHealthFailures = 0;
       } else {
         _v2rayConsecutiveHealthFailures++;
-      }
-    } catch (_) {
-      _v2rayConsecutiveHealthFailures++;
-      if (mounted && estConnecte && _v2rayConsecutiveHealthFailures == 1) {
-        addLog("Connexion timeout (tunnel maintenu actif)");
+        if (mounted && estConnecte && _v2rayConsecutiveHealthFailures == 1) {
+          addLog("Timeout santé tunnel (service VPN toujours actif)");
+        }
       }
     } finally {
       _v2rayHealthInFlight = false;
@@ -3011,12 +3091,13 @@ class _HomeScreenState extends State<HomeScreen>
         : <dynamic>[];
     existingRouting['domainStrategy'] = existingRouting['domainStrategy'] ?? 'AsIs';
     existingRouting['rules'] = [
-      {
-        'type': 'field',
-        'network': 'udp',
-        'port': '443',
-        'outboundTag': 'block',
-      },
+      if (blockUdp443)
+        {
+          'type': 'field',
+          'network': 'udp',
+          'port': '443',
+          'outboundTag': 'block',
+        },
       {
         'type': 'field',
         'ip': directIps,
@@ -3129,9 +3210,44 @@ class _HomeScreenState extends State<HomeScreen>
   String? buildFinalConfig(String raw, String host) {
     try {
       final trimmedRaw = raw.trim();
+      if (trimmedRaw.length > 65536) {
+        addLog("Configuration rejetée : taille supérieure à 64 Ko");
+        return null;
+      }
       if (trimmedRaw.startsWith("{")) {
-        addLog("Configuration JSON détectée");
-        return trimmedRaw;
+        final decoded = jsonDecode(trimmedRaw);
+        if (decoded is! Map) {
+          addLog("Configuration JSON invalide (objet attendu)");
+          return null;
+        }
+        final jsonMap = Map<String, dynamic>.from(decoded);
+        if (jsonMap['outbounds'] is! List ||
+            (jsonMap['outbounds'] as List).isEmpty) {
+          addLog("Configuration JSON invalide (champ outbounds manquant)");
+          return null;
+        }
+        // Conserve intégralement les outbounds/streamSettings valides de
+        // l'utilisateur, tout en alignant uniquement DNS et port HTTP local
+        // (pour le health check tunnel et le Hotspot).
+        if (jsonMap['inbounds'] is List) {
+          for (final ib in (jsonMap['inbounds'] as List)) {
+            if (ib is Map && ib['protocol']?.toString() == 'http') {
+              final p = int.tryParse(ib['port']?.toString() ?? '');
+              if (p != null && p > 0 && p <= 65535) {
+                _activeHttpPort = p;
+              }
+            }
+          }
+        }
+        if (jsonMap['dns'] is! Map && dnsServer.trim().isNotEmpty) {
+          jsonMap['dns'] = {
+            'queryStrategy': 'UseIPv4',
+            'disableCache': false,
+            'servers': <String>[dnsServer.trim(), '1.1.1.1'].toSet().toList(),
+          };
+        }
+        addLog("Configuration JSON validée (profil utilisateur préservé)");
+        return jsonEncode(jsonMap);
       }
       final lowerRaw = trimmedRaw.toLowerCase();
       if (!lowerRaw.startsWith("vless://") &&
@@ -3339,6 +3455,7 @@ class _HomeScreenState extends State<HomeScreen>
             "settings": {"allowTransparent": false}
           });
         }
+        _activeHttpPort = httpPort;
         HotspotProxyService.instance.setUpstreamPorts(
           httpPort: httpPort,
           socksPort: socksPort,
@@ -3459,7 +3576,7 @@ class _HomeScreenState extends State<HomeScreen>
     if (!mounted || !_userWantsConnected) return;
 
     _reconnectAttempts++;
-    const delaysMs = [1000, 1500, 2000, 3000, 5000];
+    const delaysMs = [1000, 2000, 4000, 8000, 15000, 30000];
     final isProxyRejection = RegExp(
       r'HTTP\/\d(?:\.\d)?\s+(?:301|302|303|307|308|400|401|403|407|451)\b',
       caseSensitive: false,
@@ -3475,6 +3592,7 @@ class _HomeScreenState extends State<HomeScreen>
         : "RECONNEXION #$_reconnectAttempts...";
 
     setState(() {
+      _vpnPhase = VpnConnectionPhase.reconnecting;
       _isReconnecting = true;
       enCours = true;
       estConnecte = false;
@@ -3520,6 +3638,7 @@ class _HomeScreenState extends State<HomeScreen>
     if (!isRetry) {
       _reconnectAttempts = 0;
       setState(() {
+        _vpnPhase = VpnConnectionPhase.requestingPermission;
         enCours = true;
         estConnecte = false;
         _isReconnecting = false;
@@ -3545,6 +3664,7 @@ class _HomeScreenState extends State<HomeScreen>
           _cancelReconnectTimer();
           addLog("Permission VPN refusée par l'utilisateur");
           setState(() {
+            _vpnPhase = VpnConnectionPhase.error;
             enCours = false;
             _isReconnecting = false;
             statut = "PERMISSION REFUSÉE";
@@ -3563,6 +3683,7 @@ class _HomeScreenState extends State<HomeScreen>
         onConnectionLost: (reason) =>
             _handleUnexpectedTunnelLoss(reason, forceRestart: true),
         dnsServer: dnsServer,
+        blockUdp443: blockUdp443,
         connectTimeout: const Duration(seconds: 15),
       );
       if (!mounted || !_userWantsConnected) {
@@ -3570,6 +3691,7 @@ class _HomeScreenState extends State<HomeScreen>
         return;
       }
 
+      _activeHttpPort = VlessWsProxyService.instance.localHttpPort;
       HotspotProxyService.instance.setUpstreamPorts(
         httpPort: VlessWsProxyService.instance.localHttpPort,
         socksPort: VlessWsProxyService.instance.localSocksPort,
@@ -3632,6 +3754,9 @@ class _HomeScreenState extends State<HomeScreen>
     }
 
     setState(() {
+      _vpnPhase = isRetry
+          ? VpnConnectionPhase.reconnecting
+          : VpnConnectionPhase.connecting;
       enCours = true;
       estConnecte = false;
       statut = isRetry ? "RECONNEXION #$_reconnectAttempts..." : "CONNEXION...";
@@ -3651,6 +3776,7 @@ class _HomeScreenState extends State<HomeScreen>
           _cancelReconnectTimer();
           addLog("Permission VPN refusée par l'utilisateur");
           setState(() {
+            _vpnPhase = VpnConnectionPhase.error;
             enCours = false;
             _isReconnecting = false;
             statut = "PERMISSION REFUSÉE";
@@ -3682,6 +3808,7 @@ class _HomeScreenState extends State<HomeScreen>
         _userWantsConnected = false;
         addLog("Échec: $e");
         setState(() {
+          _vpnPhase = VpnConnectionPhase.error;
           enCours = false;
           estConnecte = false;
           _isReconnecting = false;
@@ -3698,7 +3825,10 @@ class _HomeScreenState extends State<HomeScreen>
 
   /// Bascule la connexion VPN
   Future<void> toggle() async {
-    if (estConnecte || enCours || _userWantsConnected) {
+    if (estConnecte || enCours || _userWantsConnected || _stoppingInFlight) {
+      if (_stoppingInFlight) return;
+      _stoppingInFlight = true;
+      _vpnPhase = VpnConnectionPhase.stopping;
       addLog("Arrêt du tunnel XB TUNNEL...");
       _userWantsConnected = false;
       _isReconnecting = false;
@@ -3707,30 +3837,37 @@ class _HomeScreenState extends State<HomeScreen>
       _cancelReconnectTimer();
       _stopV2RayHealthMonitor();
       _startingV2RayUntil = null;
-      await _pushConsumedBytesToPanel(force: true);
       try {
-        await v2ray.stopV2Ray();
-      } catch (e) {
-        addLog("Erreur arrêt: $e");
+        await _pushConsumedBytesToPanel(force: true);
+        try {
+          await v2ray.stopV2Ray();
+        } catch (e) {
+          addLog("Erreur arrêt: $e");
+        }
+        try {
+          await VlessWsProxyService.instance.stop();
+        } catch (_) {}
+        if (mounted) {
+          setState(() {
+            _vpnPhase = VpnConnectionPhase.idle;
+            estConnecte = false;
+            enCours = false;
+            statut = "DÉCONNECTÉ";
+            currentUpSpeed = 0;
+            currentDownSpeed = 0;
+            _hasBaselineTrafficSample = false;
+            _lastSpeedSampleAt = null;
+            connectedAt = null;
+            connectionTime = "00:00:00";
+            _pulseController.stop();
+            _rotateController.stop();
+            _electricController.stop();
+          });
+          addLog("Déconnecté - Session totale: ${formatBytes(uploadTotal + downloadTotal)}");
+        }
+      } finally {
+        _stoppingInFlight = false;
       }
-      try {
-        await VlessWsProxyService.instance.stop();
-      } catch (_) {}
-      setState(() {
-        estConnecte = false;
-        enCours = false;
-        statut = "DÉCONNECTÉ";
-        currentUpSpeed = 0;
-        currentDownSpeed = 0;
-        _hasBaselineTrafficSample = false;
-        _lastSpeedSampleAt = null;
-        connectedAt = null;
-        connectionTime = "00:00:00";
-        _pulseController.stop();
-        _rotateController.stop();
-        _electricController.stop();
-      });
-      addLog("Déconnecté - Session totale: ${formatBytes(uploadTotal + downloadTotal)}");
       return;
     }
 
@@ -3984,6 +4121,15 @@ class _HomeScreenState extends State<HomeScreen>
   /// Analyse et applique automatiquement n'importe quel type de configuration
   Future<void> _applyConfigurationString(String rawInput) async {
     String content = rawInput.trim();
+    if (content.isEmpty) {
+      showSnack("Configuration vide", red);
+      return;
+    }
+    if (content.length > 65536) {
+      addLog("Import refusé : configuration trop volumineuse (> 64 Ko)");
+      showSnack("Configuration trop volumineuse (max 64 Ko)", red);
+      return;
+    }
 
     try {
       // 1. Profil chiffré orange:// ou xv2ray://
@@ -4815,25 +4961,6 @@ class _HomeScreenState extends State<HomeScreen>
                 ),
               ),
               _bottomNavItem(
-                icon: Icons.play_circle_filled_rounded,
-                label: "Cinéma",
-                isActive: estConnecte,
-                activeColor: estConnecte ? green : const Color(0xFF0EA5E9),
-                onTap: () {
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (_) => CinemaPage(
-                        isVpnConnectedListenable: _vpnConnectedNotifier,
-                        installationId: installationId,
-                        userName: userName,
-                        onLog: addLog,
-                      ),
-                    ),
-                  );
-                },
-              ),
-              _bottomNavItem(
                 icon: Icons.history_rounded,
                 label: "Journaux",
                 isActive: _currentPage == 1,
@@ -4918,8 +5045,8 @@ class _HomeScreenState extends State<HomeScreen>
               AnimatedContainer(
                 duration: const Duration(milliseconds: 220),
                 curve: Curves.easeOutCubic,
-                width: 44,
-                height: 40,
+                width: 48,
+                height: 42,
                 decoration: BoxDecoration(
                   color: tileBg,
                   borderRadius: BorderRadius.circular(15),
@@ -6585,6 +6712,7 @@ class _SettingsPageState extends State<SettingsPage> {
   bool liveSpeedNotif = true;
   bool autoReconnect = true;
   bool killSwitch = true;
+  bool blockUdp443 = true;
   String dnsServer = '1.1.1.1';
   late int localThemeMode;
 
@@ -6620,6 +6748,7 @@ class _SettingsPageState extends State<SettingsPage> {
     liveSpeedNotif = p.getBool('liveSpeedNotif') ?? true;
     autoReconnect = p.getBool('autoReconnect') ?? true;
     killSwitch = p.getBool('killSwitch') ?? true;
+    blockUdp443 = p.getBool('blockUdp443') ?? true;
     dnsServer = p.getString('dnsServer') ?? '1.1.1.1';
     if (mounted) {
       setState(() => loadingApps = false);
@@ -6839,6 +6968,27 @@ class _SettingsPageState extends State<SettingsPage> {
                     setState(() => autoReconnect = v);
                     final p = await SharedPreferences.getInstance();
                     await p.setBool('autoReconnect', v);
+                  },
+                ),
+                Divider(height: 1, indent: 16, endIndent: 16, color: border),
+                SwitchListTile(
+                  secondary: Icon(Icons.bolt_rounded,
+                      color: blockUdp443 ? orangeAccent : text2),
+                  title: Text(
+                    "Bloquer UDP 443 (QUIC)",
+                    style: TextStyle(
+                        fontSize: 13.5, color: text, fontWeight: FontWeight.w600),
+                  ),
+                  subtitle: Text(
+                    "Désactivez uniquement si votre serveur supporte QUIC/UDP 443",
+                    style: TextStyle(fontSize: 11, color: text2),
+                  ),
+                  value: blockUdp443,
+                  activeColor: orangeAccent,
+                  onChanged: (v) async {
+                    setState(() => blockUdp443 = v);
+                    final p = await SharedPreferences.getInstance();
+                    await p.setBool('blockUdp443', v);
                   },
                 ),
                 Divider(height: 1, indent: 16, endIndent: 16, color: border),

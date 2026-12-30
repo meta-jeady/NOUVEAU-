@@ -1,81 +1,58 @@
-# Orange VPN v2.3.4 - Fast & Secure VPN Client 🛡️
+# XB TUNNEL 🇨🇲 v2.3.8+1
 
-[![Version](https://img.shields.io/badge/Version-2.3.4-orange)](https://github.com/meta-jeady/Freebaduc)
-[![Flutter](https://img.shields.io/badge/Flutter-3.24+-02569B?logo=flutter)](https://flutter.dev)
-[![Engine](https://img.shields.io/badge/Engine-Xray%20Core%20v1.2.0-FF7900)]()
-[![Signature](https://img.shields.io/badge/Powered%20By-%40kcorp--tech-FF7900)]()
+Application client VPN Android (Flutter + `flutter_v2ray` / Xray-core) accompagnée de son panneau compagnon Web (React + Vite + Firebase Firestore).
 
-**Orange VPN v2.3.4** est une application VPN professionnelle et sécurisée conçue pour offrir une connexion fluide, rapide et chiffrée (VLESS, VMess, Trojan, SlowDNS, UDP).
+- **Éditeur** : kcorp tech OPS
+- **Version** : `2.3.8+1`
+- **SDK Dart** : `>=3.1.0 <4.0.0`
+- **Flutter CI** : `3.35.4` (stable), Java `17`
+- **Moteur VPN** : `flutter_v2ray ^1.0.10` (protocoles supportés selon le profil importé et le serveur de l'utilisateur : **VLESS**, **VMess**, **Trojan**, **VLESS WebSocket Proxy -> Target**)
 
----
-
-## ✨ Nouveautés & Fonctionnalités Clés (v2.3.4)
-
-1. **👤 Accueil & Nom de l'utilisateur obligatoire :**
-   - À l'ouverture de l'application, un message de bienvenue personnalisé s'affiche et demande obligatoirement le nom de l'utilisateur pour activer son profil.
-
-2. **📅 Notifications quotidiennes d'expiration du forfait :**
-   - Alerte système chaque jour rappelant la date d'expiration de l'abonnement :
-   > *"Cher [Nom], votre forfait Orange VPN expire le [Date] (dans X jours). Pensez à renouveler votre abonnement."*
-
-3. **📊 Rappel automatique à 200 Mo de consommation :**
-   - Dès que l'utilisateur franchit le seuil des 200 Mo, l'application déclenche instantanément une alerte système :
-   > *"Cher [Nom], vous venez de consommer 200 Mo de votre forfait ! Il vous reste [X.XX Go]. Veuillez souscrire à nouveau après l'expiration."*
-
-4. **📡 Canal de diffusion de notifications instantanées depuis GitHub :**
-   - Vous pouvez envoyer des notifications à **tous les utilisateurs** de votre application directement en modifiant un simple fichier sur votre dépôt GitHub !
-   - Fichier à modifier : `public/broadcast.json`
-   - Modifiez l'attribut `"id"` et écrivez votre `"message"`, validez sur GitHub (commit/push), et tous les utilisateurs recevront l'alerte instantanément !
-
-5. **🚀 Détection des nouvelles versions & Déploiement :**
-   - Fichier manifest : `public/app-update.json`
-   - Lorsque vous poussez une mise à jour sur GitHub (ex: v2.3.5), une popup s'affiche automatiquement chez les utilisateurs : *"Nouvelle version disponible ! Télécharger maintenant"*.
-
-6. **📋 Configuration Automatique Instantanée :**
-   - Bouton « Coller la configuration » : extrait automatiquement le Host, le Path et le Port depuis les liens VLESS, VMess ou Trojan.
+> **Note importante** : L'application ne fournit ni accès Internet gratuit, ni contournement d'offre opérateur, ni serveurs privés intégrés. L'utilisateur importe ou active uniquement ses propres configurations autorisées. Les modes non implémentés par un moteur réel (SlowDNS, SSH autonome, UDP brut) ne sont pas annoncés comme actifs.
 
 ---
 
-## 📡 Comment envoyer une notification à tous les utilisateurs via GitHub
+## Fonctionnalités conservées
 
-1. Rendez-vous sur votre dépôt GitHub : `meta-jeady/Freebaduc`
-2. Ouvrez le fichier **`public/broadcast.json`**
-3. Modifiez l'identifiant `"id"` (ex: `"msg-002"`) et votre texte :
-```json
-{
-  "id": "msg-002",
-  "timestamp": "2026-11-03T12:00:00Z",
-  "priority": "high",
-  "title": "Orange VPN • Info Importante",
-  "message": "Nouveaux serveurs VIP activés pour tous les abonnés !",
-  "actionLabel": "En savoir plus",
-  "actionUrl": "https://github.com/meta-jeady/Freebaduc"
-}
-```
-4. Cliquez sur **Commit changes** (Push).
-5. C'est tout ! L'application interroge ce fichier en arrière-plan et déclenche la notification système sur les appareils de tous vos utilisateurs.
+- Connexion / Déconnexion reliée au service VPN Android réel (machine à états : `idle`, `requestingPermission`, `connecting`, `connected`, `reconnecting`, `stopping`, `error`).
+- Import, validation (taille max 64 Ko, ports `1..65535`, IPv6) et export de profils compatibles (URI `vless://`, `vmess://`, `trojan://`, `vless-proxy://`, JSON Xray, liens legacy `orange://config/...`).
+- Paramètres réseau persistants : DNS configurable (`1.1.1.1`, `8.8.8.8`, `9.9.9.9`), reconnexion automatique avec backoff plafonné, Kill Switch, blocage UDP 443 (QUIC) configurable, Split Tunneling.
+- Relais Hotspot local, compteurs et statistiques basés sur les données du moteur, suivi de quotas, alertes 100 Mo / 200 Mo et rappels d'expiration.
+- Journaux techniques avec masquage des données sensibles (Host, Path, UUID, mots de passe, tokens, payload, clés API).
+- Annonces diffusées (`public/broadcast.json`) et détection de mises à jour (`public/app-update.json`).
 
 ---
 
-## 🚀 Comment déployer une nouvelle version
+## Vérification & Sécurité
 
-1. Ouvrez **`public/app-update.json`**
-2. Mettez à jour `"currentVersion": "2.3.5"` et vos notes de version.
-3. Dès que l'application détecte cette version supérieure à la 2.3.4, un pop-up proposera à tous vos utilisateurs de télécharger la nouvelle version.
+Voir **[AUDIT_REPORT.md](AUDIT_REPORT.md)** pour :
+- l'inventaire des fichiers et la table complète des corrections (points A à F) ;
+- les limites connues et la feuille de route de migration (Android Keystore, validation serveur, restriction de clé API Firebase).
 
 ---
 
-## 🏗️ Build & Installation
+## Compilation & Tests
 
-### Web (React + Vite)
+### Panneau Web (React + Vite)
 ```bash
 npm install
 npm run build
+npm run lint
 ```
 
-### Android APK (Flutter)
+### Application Android (Flutter)
 ```bash
 flutter pub get
-flutter build apk --release
+flutter analyze
+flutter test
+flutter build apk --release --target-platform android-arm,android-arm64
 ```
-L'APK se trouvera dans `build/app/outputs/flutter-apk/app-release.apk`.
+
+Le workflow GitHub Actions **`.github/workflows/build.yml`** exécute automatiquement `flutter analyze`, `flutter test`, la génération des APKs (universel, `arm64-v8a`, `armeabi-v7a`) et la vérification des bibliothèques natives `.so` et signatures.
+Pour éviter les erreurs *« Application non installée »* lors des mises à jour, configurez les secrets GitHub : `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`.
+
+---
+
+## Diffusion de notifications (`public/broadcast.json`)
+
+Utilisez le workflow GitHub Actions **Envoyer une notification** (`.github/workflows/send-broadcast.yml`) qui sérialise `public/broadcast.json` proprement via Python (sans injection shell) et pousse la mise à jour sur `main`.

@@ -34,15 +34,6 @@ service cloud.firestore {
       );
     }
 
-    function isValidActorId(actorId) {
-      return actorId is string && actorId.size() >= 4 && actorId.size() <= 64 &&
-        actorId.matches('^[a-zA-Z0-9_\\-]+$') &&
-        (
-          (isSignedIn() && request.auth.uid == actorId) ||
-          actorId.matches('^(OR|XV)-[A-Z0-9]{4}-[A-Z0-9]{4}$')
-        );
-    }
-
     // Validation Blueprint: AdminUser
     function isValidAdminUser(data, adminId) {
       return data.keys().hasAll(['uid', 'label', 'createdAt']) &&
@@ -102,70 +93,6 @@ service cloud.firestore {
         data.createdAt is timestamp &&
         data.updatedAt is timestamp &&
         (!('lastActivityAt' in data) || data.lastActivityAt is timestamp);
-    }
-
-    // Validation Blueprint: Movie
-    function isValidMovie(data, movieId) {
-      return data.keys().hasAll([
-          'movieId', 'title', 'category', 'year', 'duration', 'quality',
-          'isFeature', 'isLive', 'description', 'thumbnailUrl', 'videoUrl',
-          'likesCount', 'commentsCount', 'sharesCount', 'createdAt', 'updatedAt'
-        ]) &&
-        data.keys().hasOnly([
-          'movieId', 'title', 'category', 'year', 'duration', 'quality',
-          'isFeature', 'isLive', 'description', 'thumbnailUrl', 'videoUrl',
-          'likesCount', 'commentsCount', 'sharesCount', 'createdAt', 'updatedAt'
-        ]) &&
-        data.movieId is string && data.movieId.size() >= 2 && data.movieId.size() <= 64 &&
-        data.movieId.matches('^[a-zA-Z0-9_\\-]+$') &&
-        data.movieId == movieId &&
-        data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
-        data.category is string && data.category.size() >= 1 && data.category.size() <= 40 &&
-        data.year is string && data.year.size() <= 10 &&
-        data.duration is string && data.duration.size() <= 32 &&
-        data.quality is string && data.quality.size() >= 1 && data.quality.size() <= 16 &&
-        data.isFeature is bool &&
-        data.isLive is bool &&
-        data.description is string && data.description.size() <= 600 &&
-        data.thumbnailUrl is string && data.thumbnailUrl.size() <= 500 &&
-        data.videoUrl is string && data.videoUrl.size() >= 8 && data.videoUrl.size() <= 800 &&
-        data.videoUrl.matches('^https?://.*') &&
-        (data.likesCount is int || data.likesCount is float) && data.likesCount >= 0 && data.likesCount <= 10000000 &&
-        (data.commentsCount is int || data.commentsCount is float) && data.commentsCount >= 0 && data.commentsCount <= 10000000 &&
-        (data.sharesCount is int || data.sharesCount is float) && data.sharesCount >= 0 && data.sharesCount <= 10000000 &&
-        data.createdAt is timestamp &&
-        data.updatedAt is timestamp;
-    }
-
-    // Validation Blueprint: MovieLike
-    function isValidMovieLike(data, movieId, likerId) {
-      return data.keys().hasAll(['likerId', 'movieId', 'userName', 'createdAt']) &&
-        data.keys().hasOnly(['likerId', 'movieId', 'userName', 'createdAt']) &&
-        data.likerId is string && data.likerId.size() >= 4 && data.likerId.size() <= 64 &&
-        data.likerId.matches('^[a-zA-Z0-9_\\-]+$') &&
-        data.likerId == likerId &&
-        data.movieId is string && data.movieId.size() >= 2 && data.movieId.size() <= 64 &&
-        data.movieId.matches('^[a-zA-Z0-9_\\-]+$') &&
-        data.movieId == movieId &&
-        data.userName is string && data.userName.size() >= 1 && data.userName.size() <= 60 &&
-        data.createdAt is timestamp;
-    }
-
-    // Validation Blueprint: MovieComment
-    function isValidMovieComment(data, movieId, commentId) {
-      return data.keys().hasAll(['commentId', 'movieId', 'authorId', 'authorName', 'text', 'createdAt']) &&
-        data.keys().hasOnly(['commentId', 'movieId', 'authorId', 'authorName', 'text', 'createdAt']) &&
-        data.commentId is string && data.commentId.size() >= 4 && data.commentId.size() <= 80 &&
-        data.commentId.matches('^[a-zA-Z0-9_\\-]+$') &&
-        data.commentId == commentId &&
-        data.movieId is string && data.movieId.size() >= 2 && data.movieId.size() <= 64 &&
-        data.movieId.matches('^[a-zA-Z0-9_\\-]+$') &&
-        data.movieId == movieId &&
-        data.authorId is string && data.authorId.size() >= 4 && data.authorId.size() <= 64 &&
-        data.authorId.matches('^[a-zA-Z0-9_\\-]+$') &&
-        data.authorName is string && data.authorName.size() >= 2 && data.authorName.size() <= 60 &&
-        data.text is string && data.text.size() >= 1 && data.text.size() <= 500 &&
-        data.createdAt is timestamp;
     }
 
     // Connection health check document
@@ -233,79 +160,6 @@ service cloud.firestore {
           )
         );
       allow delete: if isValidId(clientId) && isAdmin();
-    }
-
-    // Real-time Cinema Movies & Live Channels (zero PII)
-    match /movies/{movieId} {
-      allow get: if isValidId(movieId) && resource.data.isLive is bool;
-      allow list: if resource.data.title is string;
-      allow create: if isValidId(movieId) && isAdmin() &&
-        isValidMovie(incoming(), movieId) &&
-        incoming().likesCount == 0 &&
-        incoming().commentsCount == 0 &&
-        incoming().sharesCount == 0 &&
-        incoming().createdAt == request.time &&
-        incoming().updatedAt == request.time;
-      allow update: if isValidId(movieId) &&
-        isValidMovie(incoming(), movieId) &&
-        incoming().createdAt == existing().createdAt &&
-        incoming().updatedAt == request.time &&
-        (
-          (
-            isAdmin() &&
-            incoming().diff(existing()).affectedKeys().hasOnly([
-              'title', 'category', 'year', 'duration', 'quality',
-              'isFeature', 'isLive', 'description', 'thumbnailUrl', 'videoUrl', 'updatedAt'
-            ])
-          ) ||
-          (
-            incoming().diff(existing()).affectedKeys().hasOnly(['likesCount', 'updatedAt']) &&
-            (incoming().likesCount == existing().likesCount + 1 || incoming().likesCount == existing().likesCount - 1) &&
-            incoming().likesCount >= 0
-          ) ||
-          (
-            incoming().diff(existing()).affectedKeys().hasOnly(['commentsCount', 'updatedAt']) &&
-            incoming().commentsCount == existing().commentsCount + 1
-          ) ||
-          (
-            incoming().diff(existing()).affectedKeys().hasOnly(['sharesCount', 'updatedAt']) &&
-            incoming().sharesCount == existing().sharesCount + 1
-          )
-        );
-      allow delete: if isValidId(movieId) && isAdmin();
-
-      // Atomic real-time Likes subcollection (zero PII)
-      match /likes/{likerId} {
-        allow get: if isValidId(movieId) && isValidId(likerId);
-        allow list: if resource.data.movieId == movieId;
-        allow create: if isValidId(movieId) && isValidId(likerId) &&
-          isValidActorId(likerId) &&
-          isValidMovieLike(incoming(), movieId, likerId) &&
-          incoming().createdAt == request.time &&
-          exists(/databases/$(database)/documents/movies/$(movieId)) &&
-          getAfter(/databases/$(database)/documents/movies/$(movieId)).data.likesCount ==
-            get(/databases/$(database)/documents/movies/$(movieId)).data.likesCount + 1;
-        allow delete: if isValidId(movieId) && isValidId(likerId) &&
-          (isAdmin() || isValidActorId(likerId)) &&
-          exists(/databases/$(database)/documents/movies/$(movieId)) &&
-          getAfter(/databases/$(database)/documents/movies/$(movieId)).data.likesCount ==
-            get(/databases/$(database)/documents/movies/$(movieId)).data.likesCount - 1;
-      }
-
-      // Atomic real-time Comments subcollection (zero PII)
-      match /comments/{commentId} {
-        allow get: if isValidId(movieId) && isValidId(commentId);
-        allow list: if resource.data.movieId == movieId;
-        allow create: if isValidId(movieId) && isValidId(commentId) &&
-          isValidMovieComment(incoming(), movieId, commentId) &&
-          isValidActorId(incoming().authorId) &&
-          incoming().createdAt == request.time &&
-          exists(/databases/$(database)/documents/movies/$(movieId)) &&
-          getAfter(/databases/$(database)/documents/movies/$(movieId)).data.commentsCount ==
-            get(/databases/$(database)/documents/movies/$(movieId)).data.commentsCount + 1;
-        allow delete: if isValidId(movieId) && isValidId(commentId) &&
-          (isAdmin() || (isVerifiedUser() && existing().authorId == request.auth.uid));
-      }
     }
   }
 }

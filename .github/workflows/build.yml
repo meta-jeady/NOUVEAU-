@@ -194,6 +194,11 @@ jobs:
           file android/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png
           ls -la android/app/src/main/res/mipmap-*/ic_launcher*
 
+      - name: Analyze & run Dart unit tests
+        run: |
+          flutter analyze --no-fatal-infos
+          flutter test
+
       - name: Build APK Release (universal + split per ABI)
         run: |
           echo "Build universal APK (build number: ${{ github.run_number }})..."

@@ -5,7 +5,7 @@ export const VLESS_WS_PROXY_STORAGE_KEY = 'orange_vless_ws_proxy_config';
 export const VLESS_PROXY_URI_SCHEME = 'vless-proxy://';
 
 export const DEFAULT_PAYLOAD_TEMPLATE =
-  'CONNECT [host_port] HTTP/1.1[crlf]user-agent: FBAV/0.0.0[crlf]x-iorg-bsid: @qaysarshansez[crlf][crlf]';
+  'CONNECT [host_port] HTTP/1.1[crlf]Host: [host_port][crlf][crlf]';
 
 export interface VlessWsProxyConfig {
   targetServer: string;
@@ -28,16 +28,16 @@ export const EMPTY_VLESS_WS_PROXY_CONFIG: VlessWsProxyConfig = {
 };
 
 /**
- * Configuration serveur VLess • Websocket SSL/TLS • Proxy -> Target
- * pré-chargée dans le Panel Admin (activable en 1 clic par ID client).
+ * Aucune donnée opérateur, IP proxy, UUID ou SNI privé n'est codé en dur.
+ * L'administrateur ou l'utilisateur saisit ses propres paramètres autorisés.
  */
 export const DEFAULT_VLESS_WS_PROXY_CONFIG: VlessWsProxyConfig = {
-  targetServer: 'alt13.yt3.ggpht.com:443',
-  uuid: 'd8a6b1c2-3f4e-4a5b-8c9d-1e2f3a4b5c6d',
-  path: '/@kcorp-tech237',
-  sni: 'alt13.yt3.ggpht.com',
-  headerHost: 'kcorp-deployer.ai.studio',
-  proxy: '157.240.196.32:8080',
+  targetServer: '',
+  uuid: '',
+  path: '/',
+  sni: '',
+  headerHost: '',
+  proxy: '',
   payload: DEFAULT_PAYLOAD_TEMPLATE,
 };
 
@@ -201,13 +201,16 @@ export function buildPayloadChunks(
 
 export function validateVlessWsProxyConfig(config: VlessWsProxyConfig): string | null {
   if (!parseHostPort(config.targetServer, 443)) {
-    return 'Champ "target server" invalide (ex: alt13.yt3.ggpht.com:443)';
+    return 'Champ "target server" invalide (format attendu : hote:port)';
   }
   if (!config.uuid.trim()) {
     return 'Champ "uuid" requis';
   }
   if (!parseHostPort(config.proxy, 8080)) {
-    return 'Champ "proxy" invalide (ex: 157.240.196.32:8080)';
+    return 'Champ "proxy" invalide (format attendu : ip_ou_hote:port)';
+  }
+  if (config.payload.length > 8192) {
+    return 'Champ "payload" trop volumineux (> 8 Ko)';
   }
   return null;
 }
