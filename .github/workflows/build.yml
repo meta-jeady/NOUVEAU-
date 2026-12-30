@@ -98,7 +98,7 @@ jobs:
           storeFile=release-keystore.jks
           EOF
           else
-            echo "Aucun secret ANDROID_KEYSTORE_BASE64 → fallback signature debug"
+            echo "::warning::Secrets ANDROID_KEYSTORE_* manquants : signature debug utilisée (peut bloquer la mise à jour APK avec 'Application non installée')."
           fi
 
           if [ -f "android/app/build.gradle.kts" ]; then
@@ -153,10 +153,13 @@ jobs:
                   "    }\n"
               )
               t = t.replace("    buildTypes {", signing_block + "    buildTypes {", 1)
-              t = t.replace(
+              updated = t.replace(
                   'signingConfig = signingConfigs.getByName("debug")',
                   'signingConfig = signingConfigs.getByName("release")',
               )
+              if updated == t:
+                  raise SystemExit("ERROR: Failed to switch release signingConfig from debug to release in build.gradle.kts")
+              t = updated
 
           # Désactiver R8 / shrinkResources pour éviter de supprimer les classes JNI flutter_v2ray
           if "isMinifyEnabled" not in t:

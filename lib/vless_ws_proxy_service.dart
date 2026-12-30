@@ -375,12 +375,15 @@ class VlessWsProxyService {
   int get localHttpPort => _localHttpPort;
   int get localSocksPort => _localSocksPort;
 
-  void _logRelayError(String message) {
+  void _logRelayError(
+    String message, {
+    Duration minInterval = const Duration(seconds: 3),
+  }) {
     final cb = _onLog;
     if (cb == null) return;
     final now = DateTime.now();
     if (_lastRelayErrorAt != null &&
-        now.difference(_lastRelayErrorAt!) < const Duration(seconds: 3)) {
+        now.difference(_lastRelayErrorAt!) < minInterval) {
       return;
     }
     _lastRelayErrorAt = now;
@@ -543,9 +546,14 @@ class VlessWsProxyService {
       } catch (_) {}
       probeTls = null;
       probeRaw = null;
+      final errMsg = e.toString();
+      if (_isHardProxyRejection(errMsg)) {
+        // Ne pas démarrer un faux tunnel "CONNECTÉ" si le proxy refuse
+        // explicitement (ex: HTTP 302 Found / portail captif / 403 / 407).
+        rethrow;
+      }
       // Mode résilient DarkTunnel : même en cas de timeout initial, on garde
       // le VPN actif et chaque flux Xray se reconnectera automatiquement.
-      final errMsg = e.toString();
       if (errMsg.toLowerCase().contains('timeout')) {
         onLog('Connexion timeout — tunnel maintenu actif, reconnexion en cours...');
       } else {
@@ -1021,6 +1029,7 @@ class VlessWsProxyService {
             _purgeIdleRelays(const Duration(seconds: 20));
             final errText = err.toString();
             final isRateLimited = errText.contains('429');
+            final isHardRejection = _isHardProxyRejection(errText);
             final isTimeout = errText.toLowerCase().contains('timeout');
             if (isRateLimited) {
               final cooldown = Duration(milliseconds: 900 + attempt * 700);
@@ -1031,6 +1040,17 @@ class VlessWsProxyService {
               _logRelayError(
                 'Serveur occupé (429), nouvelle tentative dans ${cooldown.inMilliseconds} ms...',
               );
+            } else if (isHardRejection) {
+              const cooldown = Duration(seconds: 6);
+              final candidateUntil = DateTime.now().add(cooldown);
+              if (candidateUntil.isAfter(_rateLimitUntil)) {
+                _rateLimitUntil = candidateUntil;
+              }
+              _logRelayError(
+                'Proxy a refusé la connexion : $errText',
+                minInterval: const Duration(seconds: 10),
+              );
+              rethrow;
             } else if (isTimeout) {
               _logRelayError('Connexion timeout — nouvelle tentative...');
             }
@@ -1326,7 +1346,7 @@ class VlessWsProxyService {
     required String sni,
     required Duration timeout,
   }) async {
-    final completer = Completer<String>();
+    final completer = Completer<({String statusLine, String rawHeader})>();
     final headerBytes = <int>[];
     Timer? timer;
     late final StreamSubscription<RawSocketEvent> sub;
@@ -1377,7 +1397,9 @@ class VlessWsProxyService {
               final statusLine =
                   rawHeader.split(RegExp(r'\r?\n')).first.trim();
               if (!completer.isCompleted) {
-                completer.complete(statusLine);
+                completer.complete(
+                  (statusLine: statusLine, rawHeader: rawHeader),
+                );
               }
               return;
             }
@@ -1405,20 +1427,22 @@ class VlessWsProxyService {
       cancelOnError: true,
     );
 
-    String statusLine;
+    ({String statusLine, String rawHeader}) response;
     try {
-      statusLine = await completer.future;
+      response = await completer.future;
     } catch (e) {
       timer?.cancel();
       await sub.cancel();
       rethrow;
     }
 
+    final statusLine = response.statusLine;
     if (!_isHttp200Status(statusLine)) {
       await sub.cancel();
-      throw Exception(
-        'Connexion refusée par le proxy : ${statusLine.isEmpty ? "réponse vide" : statusLine}',
-      );
+      final location = _extractHeaderValue(response.rawHeader, 'location');
+      final baseMsg = statusLine.isEmpty ? 'réponse vide' : statusLine;
+      final details = location != null ? '$baseMsg → $location' : baseMsg;
+      throw Exception('Connexion refusée par le proxy : $details');
     }
 
     // `RawSecureSocket.secure(..., subscription: sub)` lève ArgumentError si
@@ -1500,5 +1524,22 @@ class VlessWsProxyService {
   static bool _isHttp200Status(String statusLine) {
     return RegExp(r'^HTTP\/\d(?:\.\d)?\s+200\b', caseSensitive: false)
         .hasMatch(statusLine.trim());
+  }
+
+  static bool _isHardProxyRejection(String errText) {
+    return RegExp(
+      r'HTTP\/\d(?:\.\d)?\s+(?:301|302|303|307|308|400|401|403|407|451)\b',
+      caseSensitive: false,
+    ).hasMatch(errText);
+  }
+
+  static String? _extractHeaderValue(String rawHeader, String headerName) {
+    final match = RegExp(
+      '^${RegExp.escape(headerName)}\\s*:\\s*(.+)\$',
+      multiLine: true,
+      caseSensitive: false,
+    ).firstMatch(rawHeader);
+    final value = match?.group(1)?.trim();
+    return (value != null && value.isNotEmpty) ? value : null;
   }
 }

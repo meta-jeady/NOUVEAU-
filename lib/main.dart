@@ -3452,9 +3452,15 @@ class _HomeScreenState extends State<HomeScreen>
 
     _reconnectAttempts++;
     const delaysMs = [1000, 1500, 2000, 3000, 5000];
-    final delayMs = immediate
-        ? 400
-        : delaysMs[(_reconnectAttempts - 1).clamp(0, delaysMs.length - 1)];
+    final isProxyRejection = RegExp(
+      r'HTTP\/\d(?:\.\d)?\s+(?:301|302|303|307|308|400|401|403|407|451)\b',
+      caseSensitive: false,
+    ).hasMatch(reason);
+    final delayMs = isProxyRejection
+        ? (_reconnectAttempts <= 2 ? 6000 : 12000)
+        : immediate
+            ? 400
+            : delaysMs[(_reconnectAttempts - 1).clamp(0, delaysMs.length - 1)];
 
     final label = isSilentInitialRetry || inSilentMode
         ? "TENTATIVE #$_reconnectAttempts..."
