@@ -15,6 +15,7 @@ import 'package:http/http.dart' as http;
 import 'package:url_launcher/url_launcher.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'vless_ws_proxy_service.dart';
+import 'cinema_page.dart';
 
 final FlutterLocalNotificationsPlugin flutterLocalNotificationsPlugin =
     FlutterLocalNotificationsPlugin();
@@ -425,7 +426,13 @@ class _HomeScreenState extends State<HomeScreen>
   int _currentPage = 0;
 
   String statut = "DÉCONNECTÉ";
-  bool estConnecte = false;
+  final ValueNotifier<bool> _vpnConnectedNotifier = ValueNotifier<bool>(false);
+  bool get estConnecte => _vpnConnectedNotifier.value;
+  set estConnecte(bool value) {
+    if (_vpnConnectedNotifier.value != value) {
+      _vpnConnectedNotifier.value = value;
+    }
+  }
   bool enCours = false;
   String modeSelectionne = "VLESS / VMess";
   bool isLocked = false;
@@ -942,6 +949,7 @@ class _HomeScreenState extends State<HomeScreen>
     _rotateController.dispose();
     _electricController.dispose();
     _pageController.dispose();
+    _vpnConnectedNotifier.dispose();
     hostCtrl.dispose();
     configCtrl.dispose();
     super.dispose();
@@ -4807,6 +4815,25 @@ class _HomeScreenState extends State<HomeScreen>
                 ),
               ),
               _bottomNavItem(
+                icon: Icons.play_circle_filled_rounded,
+                label: "Cinéma",
+                isActive: estConnecte,
+                activeColor: estConnecte ? green : const Color(0xFF0EA5E9),
+                onTap: () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => CinemaPage(
+                        isVpnConnectedListenable: _vpnConnectedNotifier,
+                        installationId: installationId,
+                        userName: userName,
+                        onLog: addLog,
+                      ),
+                    ),
+                  );
+                },
+              ),
+              _bottomNavItem(
                 icon: Icons.history_rounded,
                 label: "Journaux",
                 isActive: _currentPage == 1,
@@ -4891,8 +4918,8 @@ class _HomeScreenState extends State<HomeScreen>
               AnimatedContainer(
                 duration: const Duration(milliseconds: 220),
                 curve: Curves.easeOutCubic,
-                width: 48,
-                height: 42,
+                width: 44,
+                height: 40,
                 decoration: BoxDecoration(
                   color: tileBg,
                   borderRadius: BorderRadius.circular(15),

@@ -16,10 +16,7 @@ function createFirestoreDb() {
     return initializeFirestore(
       app,
       {
-        experimentalForceLongPolling: true,
-        experimentalLongPollingOptions: {
-          timeoutSeconds: 20,
-        },
+        experimentalAutoDetectLongPolling: true,
         localCache: memoryLocalCache(),
         ignoreUndefinedProperties: true,
       },
@@ -89,18 +86,34 @@ export function handleFirestoreError(
 
 let reconnectListenerAttached = false;
 let isTestingConnection = false;
+let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+let retryAttempt = 0;
 
 function scheduleOnlineRetry() {
-  if (typeof window === 'undefined' || reconnectListenerAttached) return;
-  reconnectListenerAttached = true;
-  window.addEventListener(
-    'online',
-    () => {
-      reconnectListenerAttached = false;
-      void testConnection();
-    },
-    { once: true }
-  );
+  if (typeof window === 'undefined') return;
+  if (!reconnectListenerAttached) {
+    reconnectListenerAttached = true;
+    window.addEventListener(
+      'online',
+      () => {
+        reconnectListenerAttached = false;
+        retryAttempt = 0;
+        if (reconnectTimer) {
+          clearTimeout(reconnectTimer);
+          reconnectTimer = null;
+        }
+        void testConnection();
+      },
+      { once: true }
+    );
+  }
+  if (reconnectTimer || retryAttempt >= 2) return;
+  const delayMs = 4000 * (retryAttempt + 1);
+  retryAttempt += 1;
+  reconnectTimer = setTimeout(() => {
+    reconnectTimer = null;
+    void testConnection();
+  }, delayMs);
 }
 
 export async function testConnection(): Promise<boolean> {
@@ -114,6 +127,7 @@ export async function testConnection(): Promise<boolean> {
 
   try {
     await getDocFromServer(doc(db, 'test', 'connection'));
+    retryAttempt = 0;
     return true;
   } catch (error) {
     const code =
@@ -130,6 +144,7 @@ export async function testConnection(): Promise<boolean> {
       scheduleOnlineRetry();
       return false;
     }
+    retryAttempt = 0;
     return true;
   } finally {
     isTestingConnection = false;
