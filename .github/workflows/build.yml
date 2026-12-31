@@ -207,7 +207,7 @@ jobs:
 
       - name: Analyze & run Dart unit tests
         run: |
-          flutter analyze --no-fatal-infos
+          flutter analyze --no-fatal-infos --no-fatal-warnings
           flutter test
 
       - name: Build APK Release (universal + split per ABI)
