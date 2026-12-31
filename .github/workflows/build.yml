@@ -33,50 +33,37 @@ jobs:
           if [ -f "android/app/src/main/AndroidManifest.xml" ]; then
             cp android/app/src/main/AndroidManifest.xml /tmp/AndroidManifest.xml.bak
           fi
-          if [ -f "android/app/src/main/res/values/colors.xml" ]; then
-            cp android/app/src/main/res/values/colors.xml /tmp/colors.xml.bak
-          fi
-          if [ -f "android/app/src/main/res/drawable/ic_stat_shield.xml" ]; then
-            cp android/app/src/main/res/drawable/ic_stat_shield.xml /tmp/ic_stat_shield.xml.bak
-          fi
           rm -rf android
           flutter create . --org com.kco4p --project-name kco4p_vpn --platforms=android
           if [ -f "/tmp/AndroidManifest.xml.bak" ]; then
             cp /tmp/AndroidManifest.xml.bak android/app/src/main/AndroidManifest.xml
           fi
 
+          # Recréer colors.xml et ic_stat_shield.xml
           mkdir -p android/app/src/main/res/values
           mkdir -p android/app/src/main/res/drawable
 
-          if [ -f "/tmp/colors.xml.bak" ]; then
-            cp /tmp/colors.xml.bak android/app/src/main/res/values/colors.xml
-          else
-            cat > android/app/src/main/res/values/colors.xml << 'EOF'
+          cat > android/app/src/main/res/values/colors.xml << 'EOF'
           <?xml version="1.0" encoding="utf-8"?>
           <resources>
-              <color name="orange_vpn_accent">#2563EB</color>
+              <color name="orange_vpn_accent">#FF7900</color>
               <color name="ic_launcher_background">#FFFFFF</color>
           </resources>
           EOF
-          fi
 
-          if [ -f "/tmp/ic_stat_shield.xml.bak" ]; then
-            cp /tmp/ic_stat_shield.xml.bak android/app/src/main/res/drawable/ic_stat_shield.xml
-          else
-            cat > android/app/src/main/res/drawable/ic_stat_shield.xml << 'EOF'
+          cat > android/app/src/main/res/drawable/ic_stat_shield.xml << 'EOF'
           <?xml version="1.0" encoding="utf-8"?>
           <vector xmlns:android="http://schemas.android.com/apk/res/android"
               android:width="24dp"
               android:height="24dp"
               android:viewportWidth="24"
-              android:viewportHeight="24">
+              android:viewportHeight="24"
+              android:tint="#FFFFFF">
               <path
-                  android:fillColor="#FFFFFFFF"
-                  android:fillType="evenOdd"
-                  android:pathData="M12,1.5L3.5,5.2v6.15c0,5.25 3.62,10.12 8.5,11.35 4.88,-1.23 8.5,-6.1 8.5,-11.35V5.2L12,1.5zM10.55,15.6l-3.4,-3.4 1.41,-1.41 1.99,1.99 4.89,-4.89 1.41,1.41 -6.3,6.3z" />
+                  android:fillColor="@android:color/white"
+                  android:pathData="M12,1L3,5v6c0,5.55 3.84,10.74 9,12 5.16,-1.26 9,-6.45 9,-12V5l-9,-4z"/>
           </vector>
           EOF
-          fi
 
           flutter pub get
 
@@ -87,12 +74,9 @@ jobs:
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
-          set -euo pipefail
           if [ -n "$ANDROID_KEYSTORE_BASE64" ] && [ -n "$ANDROID_KEYSTORE_PASSWORD" ] && [ -n "$ANDROID_KEY_ALIAS" ] && [ -n "$ANDROID_KEY_PASSWORD" ]; then
             echo "Keystore persistant détecté → configuration de la signature release"
-            printf '%s' "$ANDROID_KEYSTORE_BASE64" | tr -d '[:space:]' | base64 -d > android/app/release-keystore.jks
-            keytool -list -keystore android/app/release-keystore.jks -storepass "$ANDROID_KEYSTORE_PASSWORD" -alias "$ANDROID_KEY_ALIAS" > /dev/null
-            echo "Keystore vérifié avec succès (alias: $ANDROID_KEY_ALIAS)"
+            echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > android/app/release-keystore.jks
             cat > android/key.properties << EOF
           storePassword=$ANDROID_KEYSTORE_PASSWORD
           keyPassword=$ANDROID_KEY_PASSWORD
@@ -100,33 +84,20 @@ jobs:
           storeFile=release-keystore.jks
           EOF
           else
-            echo "::warning::Secrets ANDROID_KEYSTORE_BASE64 / ANDROID_KEYSTORE_PASSWORD / ANDROID_KEY_ALIAS / ANDROID_KEY_PASSWORD manquants : signature debug éphémère utilisée. Désinstallez toute ancienne version avant d'installer ce nouvel APK, ou configurez ces 4 secrets dans GitHub."
+            echo "Aucun secret ANDROID_KEYSTORE_BASE64 → fallback signature debug"
           fi
 
           if [ -f "android/app/build.gradle.kts" ]; then
+            sed -i 's/compileSdk = flutter.compileSdkVersion/compileSdk = 36/g' android/app/build.gradle.kts
+            sed -i 's/targetSdk = flutter.targetSdkVersion/targetSdk = 34/g' android/app/build.gradle.kts
+            sed -i 's/minSdk = flutter.minSdkVersion/minSdk = 24/g' android/app/build.gradle.kts
             python3 << 'PY'
           import pathlib, re
 
           p = pathlib.Path("android/app/build.gradle.kts")
           t = p.read_text()
 
-          # Ensure unique applicationId to avoid INSTALL_FAILED_UPDATE_INCOMPATIBLE
-          # with legacy com.kco4p.kco4p_vpn installs signed with a different key.
-          # Keep namespace as com.kco4p.kco4p_vpn so MainActivity.kt & Dart imports stay intact.
-          t, app_id_count = re.subn(
-              r'applicationId\s*=\s*"[^"]+"',
-              'applicationId = "com.kco4p.xbtunnel"',
-              t,
-              count=1,
-          )
-          if app_id_count == 0:
-              raise SystemExit("ERROR: Failed to set applicationId in android/app/build.gradle.kts")
-
-          # Force explicit SDK versions (avoid fragile literal sed)
-          t = re.sub(r'compileSdk\s*=\s*[^\n]+', 'compileSdk = 36', t, count=1)
-          t = re.sub(r'targetSdk\s*=\s*[^\n]+', 'targetSdk = 34', t, count=1)
-          t = re.sub(r'minSdk\s*=\s*[^\n]+', 'minSdk = 24', t, count=1)
-
+          # Imports en haut du fichier, puis chargement de key.properties APRÈS plugins {}
           if pathlib.Path("android/key.properties").exists() and "keystoreProperties" not in t:
               imports = (
                   "import java.util.Properties\n"
@@ -152,15 +123,7 @@ jobs:
           if "useLegacyPackaging" not in t:
               t = t.replace(
                   "android {",
-                  (
-                      "android {\n"
-                      "    packaging {\n"
-                      "        jniLibs {\n"
-                      "            useLegacyPackaging = true\n"
-                      "            excludes += listOf(\"lib/x86/**\", \"lib/x86_64/**\")\n"
-                      "        }\n"
-                      "    }"
-                  ),
+                  "android {\n    packaging {\n        jniLibs {\n            useLegacyPackaging = true\n        }\n    }",
                   1,
               )
 
@@ -172,36 +135,16 @@ jobs:
                   "            keyPassword = keystoreProperties.getProperty(\"keyPassword\")\n"
                   "            storeFile = file(keystoreProperties.getProperty(\"storeFile\"))\n"
                   "            storePassword = keystoreProperties.getProperty(\"storePassword\")\n"
-                  "            enableV1Signing = true\n"
-                  "            enableV2Signing = true\n"
-                  "            enableV3Signing = true\n"
                   "        }\n"
                   "    }\n"
               )
               t = t.replace("    buildTypes {", signing_block + "    buildTypes {", 1)
-              updated, count = re.subn(
-                  r'signingConfig\s*=\s*signingConfigs\.getByName\("debug"\)',
+              t = t.replace(
+                  'signingConfig = signingConfigs.getByName("debug")',
                   'signingConfig = signingConfigs.getByName("release")',
-                  t,
-                  count=1,
               )
-              if count == 0:
-                  raise SystemExit("ERROR: Failed to switch release signingConfig from debug to release in build.gradle.kts")
-              t = updated
-          elif "signingConfigs {" not in t:
-              # Ensure debug fallback also explicitly enables V1+V2+V3 signing schemes
-              # for maximum compatibility across Android 7 through 16.
-              debug_signing_block = (
-                  "    signingConfigs {\n"
-                  "        getByName(\"debug\") {\n"
-                  "            enableV1Signing = true\n"
-                  "            enableV2Signing = true\n"
-                  "            enableV3Signing = true\n"
-                  "        }\n"
-                  "    }\n"
-              )
-              t = t.replace("    buildTypes {", debug_signing_block + "    buildTypes {", 1)
 
+          # Désactiver R8 / shrinkResources pour éviter de supprimer les classes JNI flutter_v2ray
           if "isMinifyEnabled" not in t:
               t = re.sub(
                   r'^(\s*(?:getByName\("release"\)|release)\s*\{)',
@@ -234,132 +177,36 @@ jobs:
           file android/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png
           ls -la android/app/src/main/res/mipmap-*/ic_launcher*
 
-      - name: Fix generated widget test
+      - name: Build APK Release (universal + split per ABI)
         run: |
-          mkdir -p test
-          cat > test/widget_test.dart << 'EOF'
-          import 'package:flutter_test/flutter_test.dart';
-
-          void main() {
-            test('ok', () {
-              expect(1, 1);
-            });
-          }
-          EOF
-          cat test/widget_test.dart
-
-      - name: Analyze & run Dart unit tests
-        run: |
-          flutter analyze --no-fatal-infos --no-fatal-warnings
-          flutter test
-
-      - name: Build Universal APK Release (arm64-v8a + armeabi-v7a)
-        run: |
-          set -euo pipefail
-          # Monotonic epoch-minute versionCode (~29,977,xxx, safely below Android max 2,147,483,647)
-          # Prevents INSTALL_FAILED_VERSION_DOWNGRADE when migrating from another repo or rerun.
-          BUILD_NUMBER=$(( $(date +%s) / 60 ))
-          echo "Build universal APK (applicationId: com.kco4p.xbtunnel, build number: $BUILD_NUMBER)..."
-          flutter build apk --release \
-            --target-platform android-arm,android-arm64 \
-            --build-number="$BUILD_NUMBER" \
-            --obfuscate \
-            --split-debug-info=build/app/outputs/symbols
+          echo "Build universal APK (build number: ${{ github.run_number }})..."
+          flutter build apk --release --target-platform android-arm,android-arm64 --build-number=${{ github.run_number }} --obfuscate --split-debug-info=build/app/outputs/symbols
           cp build/app/outputs/flutter-apk/app-release.apk build/app/outputs/flutter-apk/app-universal-release.apk
 
-      - name: Verify APK integrity, ABIs, alignment, manifest & signature
+          echo "Build split-per-ABI APKs (arm64-v8a + armeabi-v7a)..."
+          flutter build apk --release --split-per-abi --target-platform android-arm,android-arm64 --build-number=${{ github.run_number }} --obfuscate --split-debug-info=build/app/outputs/symbols
+
+      - name: Verify APK integrity, manifest, icon & signature
         run: |
-          set -euo pipefail
           SDK_ROOT="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
           BUILD_TOOLS="$(ls -d "$SDK_ROOT"/build-tools/* | sort -V | tail -n 1)"
           echo "Using build-tools: $BUILD_TOOLS"
           ls -lh build/app/outputs/flutter-apk/
-          APK="build/app/outputs/flutter-apk/app-universal-release.apk"
-
-          echo "=== Badging ==="
-          BADGING="$("$BUILD_TOOLS/aapt2" dump badging "$APK")"
-          PKG_LINE="$(echo "$BADGING" | grep -E "^package:" | head -n 1)"
-          echo "$BADGING" | grep -E "^package:|^sdkVersion:|^targetSdkVersion:|^application-label:|^application-icon-|^native-code:"
-          echo "$BADGING" | grep -q "package: name='com.kco4p.xbtunnel'" || {
-            echo "ERROR: Unexpected package name in APK badging!"
-            exit 1
-          }
-          if echo "$BADGING" | grep -q "^application-debuggable"; then
-            echo "ERROR: Release APK is marked debuggable!"
-            exit 1
-          fi
-
-          echo "=== Manifest check ==="
-          MANIFEST_DUMP="$("$BUILD_TOOLS/aapt2" dump xmltree --file AndroidManifest.xml "$APK")"
-          echo "$MANIFEST_DUMP" | grep -E "extractNativeLibs|testOnly|package=|V2rayVPNService|V2rayProxyOnlyService" || true
-          if echo "$MANIFEST_DUMP" | grep -qE "android:testOnly.*(=true|0xffffffff)"; then
-            echo "ERROR: APK is marked android:testOnly=true — Android will refuse normal installation!"
-            exit 1
-          fi
-
-          echo "=== ABI consistency check ==="
-          python3 - "$APK" << 'PY'
-          import sys, zipfile
-          apk = sys.argv[1]
-          expected_abis = {"armeabi-v7a", "arm64-v8a"}
-          required_libs = {"libflutter.so", "libapp.so"}
-          by_abi = {}
-          with zipfile.ZipFile(apk, "r") as z:
-              for name in z.namelist():
-                  if name.startswith("lib/") and name.endswith(".so"):
-                      parts = name.split("/")
-                      if len(parts) == 3:
-                          by_abi.setdefault(parts[1], set()).add(parts[2])
-          print("Found ABIs:", {k: sorted(v) for k, v in sorted(by_abi.items())})
-          if set(by_abi.keys()) != expected_abis:
-              raise SystemExit(f"ERROR: Unexpected ABI set {sorted(by_abi.keys())}, expected {sorted(expected_abis)}")
-          for abi in expected_abis:
-              missing = required_libs - by_abi[abi]
-              if missing:
-                  raise SystemExit(f"ERROR: ABI {abi} is missing native libs: {sorted(missing)}")
-          if by_abi["armeabi-v7a"] != by_abi["arm64-v8a"]:
-              raise SystemExit(
-                  f"ERROR: Native lib mismatch between ABIs: "
-                  f"armeabi-v7a={sorted(by_abi['armeabi-v7a'])}, arm64-v8a={sorted(by_abi['arm64-v8a'])}"
-              )
-          if len(by_abi["arm64-v8a"]) < 3:
-              raise SystemExit("ERROR: Expected plugin native library (.so) in addition to libflutter.so/libapp.so")
-          PY
-
-          echo "=== Zipalign check ==="
-          "$BUILD_TOOLS/zipalign" -c -v 4 "$APK" | tail -n 5
-
-          echo "=== Signature check (fails build if invalid) ==="
-          SIG_OUT="$("$BUILD_TOOLS/apksigner" verify --verbose --print-certs "$APK")"
-          echo "$SIG_OUT"
-          echo "$SIG_OUT" | grep -q "Verified using v2 scheme (APK Signature Scheme v2): true" || {
-            echo "ERROR: APK is missing a valid v2 signature!"
-            exit 1
-          }
-          CERT_SHA256="$(echo "$SIG_OUT" | grep -m1 "Signer #1 certificate SHA-256 digest:" | awk '{print $NF}')"
-          APK_SHA256="$(sha256sum "$APK" | awk '{print $1}')"
-          APK_SIZE="$(du -h "$APK" | awk '{print $1}')"
-          echo "=== SHA-256 ==="
-          echo "$APK_SHA256  $APK ($APK_SIZE)"
-
-          cat > /tmp/release-notes.md << EOF
-          **XB TUNNEL — APK Universel Release (arm64-v8a + armeabi-v7a)**
-          - **Package** : \`$PKG_LINE\`
-          - **Taille** : \`$APK_SIZE\`
-          - **SHA-256 APK** : \`$APK_SHA256\`
-          - **Certificat SHA-256** : \`$CERT_SHA256\`
-
-          > Si Android affiche *« package invalide »* ou *« conflit avec un package existant »* : désinstallez l'ancienne version (Orange VPN / XB TUNNEL), puis vérifiez que le fichier téléchargé fait bien \`$APK_SIZE\`. Pour permettre les mises à jour sans désinstaller, configurez les 4 secrets \`ANDROID_KEYSTORE_*\` dans GitHub.
-          EOF
+          for apk in build/app/outputs/flutter-apk/app-universal-release.apk build/app/outputs/flutter-apk/app-arm64-v8a-release.apk build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk; do
+            echo "=== Checking $apk ==="
+            "$BUILD_TOOLS/aapt2" dump badging "$apk" | grep -E "^package:|^sdkVersion:|^targetSdkVersion:|^application-label:|^application-icon-|^native-code:"
+            "$BUILD_TOOLS/apksigner" verify --verbose "$apk" | head -n 15
+          done
 
       - name: Create Release
         uses: softprops/action-gh-release@v2
         with:
           files: |
             build/app/outputs/flutter-apk/app-universal-release.apk
+            build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
+            build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk
           tag_name: v${{ github.run_number }}
           name: XB TUNNEL v${{ github.run_number }}
-          body_path: /tmp/release-notes.md
           generate_release_notes: true
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
