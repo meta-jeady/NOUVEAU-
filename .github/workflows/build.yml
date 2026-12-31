@@ -278,14 +278,24 @@ jobs:
 
           echo "=== Badging ==="
           BADGING="$("$BUILD_TOOLS/aapt2" dump badging "$APK")"
+          PKG_LINE="$(echo "$BADGING" | grep -E "^package:" | head -n 1)"
           echo "$BADGING" | grep -E "^package:|^sdkVersion:|^targetSdkVersion:|^application-label:|^application-icon-|^native-code:"
           echo "$BADGING" | grep -q "package: name='com.kco4p.xbtunnel'" || {
             echo "ERROR: Unexpected package name in APK badging!"
             exit 1
           }
+          if echo "$BADGING" | grep -q "^application-debuggable"; then
+            echo "ERROR: Release APK is marked debuggable!"
+            exit 1
+          fi
 
           echo "=== Manifest check ==="
-          "$BUILD_TOOLS/aapt2" dump xmltree --file AndroidManifest.xml "$APK" | grep -E "extractNativeLibs|package=|V2rayVPNService|V2rayProxyOnlyService" || true
+          MANIFEST_DUMP="$("$BUILD_TOOLS/aapt2" dump xmltree --file AndroidManifest.xml "$APK")"
+          echo "$MANIFEST_DUMP" | grep -E "extractNativeLibs|testOnly|package=|V2rayVPNService|V2rayProxyOnlyService" || true
+          if echo "$MANIFEST_DUMP" | grep -qE "android:testOnly.*(=true|0xffffffff)"; then
+            echo "ERROR: APK is marked android:testOnly=true — Android will refuse normal installation!"
+            exit 1
+          fi
 
           echo "=== ABI consistency check ==="
           python3 - "$APK" << 'PY'
@@ -326,9 +336,21 @@ jobs:
             echo "ERROR: APK is missing a valid v2 signature!"
             exit 1
           }
-
+          CERT_SHA256="$(echo "$SIG_OUT" | grep -m1 "Signer #1 certificate SHA-256 digest:" | awk '{print $NF}')"
+          APK_SHA256="$(sha256sum "$APK" | awk '{print $1}')"
+          APK_SIZE="$(du -h "$APK" | awk '{print $1}')"
           echo "=== SHA-256 ==="
-          sha256sum "$APK"
+          echo "$APK_SHA256  $APK ($APK_SIZE)"
+
+          cat > /tmp/release-notes.md << EOF
+          **XB TUNNEL — APK Universel Release (arm64-v8a + armeabi-v7a)**
+          - **Package** : \`$PKG_LINE\`
+          - **Taille** : \`$APK_SIZE\`
+          - **SHA-256 APK** : \`$APK_SHA256\`
+          - **Certificat SHA-256** : \`$CERT_SHA256\`
+
+          > Si Android affiche *« package invalide »* ou *« conflit avec un package existant »* : désinstallez l'ancienne version (Orange VPN / XB TUNNEL), puis vérifiez que le fichier téléchargé fait bien \`$APK_SIZE\`. Pour permettre les mises à jour sans désinstaller, configurez les 4 secrets \`ANDROID_KEYSTORE_*\` dans GitHub.
+          EOF
 
       - name: Create Release
         uses: softprops/action-gh-release@v2
@@ -337,6 +359,7 @@ jobs:
             build/app/outputs/flutter-apk/app-universal-release.apk
           tag_name: v${{ github.run_number }}
           name: XB TUNNEL v${{ github.run_number }}
+          body_path: /tmp/release-notes.md
           generate_release_notes: true
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
