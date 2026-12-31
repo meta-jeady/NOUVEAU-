@@ -104,14 +104,28 @@ jobs:
           fi
 
           if [ -f "android/app/build.gradle.kts" ]; then
-            sed -i 's/compileSdk = flutter.compileSdkVersion/compileSdk = 36/g' android/app/build.gradle.kts
-            sed -i 's/targetSdk = flutter.targetSdkVersion/targetSdk = 34/g' android/app/build.gradle.kts
-            sed -i 's/minSdk = flutter.minSdkVersion/minSdk = 24/g' android/app/build.gradle.kts
             python3 << 'PY'
           import pathlib, re
 
           p = pathlib.Path("android/app/build.gradle.kts")
           t = p.read_text()
+
+          # Ensure unique applicationId to avoid INSTALL_FAILED_UPDATE_INCOMPATIBLE
+          # with legacy com.kco4p.kco4p_vpn installs signed with a different key.
+          # Keep namespace as com.kco4p.kco4p_vpn so MainActivity.kt & Dart imports stay intact.
+          t, app_id_count = re.subn(
+              r'applicationId\s*=\s*"[^"]+"',
+              'applicationId = "com.kco4p.xbtunnel"',
+              t,
+              count=1,
+          )
+          if app_id_count == 0:
+              raise SystemExit("ERROR: Failed to set applicationId in android/app/build.gradle.kts")
+
+          # Force explicit SDK versions (avoid fragile literal sed)
+          t = re.sub(r'compileSdk\s*=\s*[^\n]+', 'compileSdk = 36', t, count=1)
+          t = re.sub(r'targetSdk\s*=\s*[^\n]+', 'targetSdk = 34', t, count=1)
+          t = re.sub(r'minSdk\s*=\s*[^\n]+', 'minSdk = 24', t, count=1)
 
           if pathlib.Path("android/key.properties").exists() and "keystoreProperties" not in t:
               imports = (
@@ -174,6 +188,19 @@ jobs:
               if count == 0:
                   raise SystemExit("ERROR: Failed to switch release signingConfig from debug to release in build.gradle.kts")
               t = updated
+          elif "signingConfigs {" not in t:
+              # Ensure debug fallback also explicitly enables V1+V2+V3 signing schemes
+              # for maximum compatibility across Android 7 through 16.
+              debug_signing_block = (
+                  "    signingConfigs {\n"
+                  "        getByName(\"debug\") {\n"
+                  "            enableV1Signing = true\n"
+                  "            enableV2Signing = true\n"
+                  "            enableV3Signing = true\n"
+                  "        }\n"
+                  "    }\n"
+              )
+              t = t.replace("    buildTypes {", debug_signing_block + "    buildTypes {", 1)
 
           if "isMinifyEnabled" not in t:
               t = re.sub(
@@ -229,10 +256,10 @@ jobs:
       - name: Build Universal APK Release (arm64-v8a + armeabi-v7a)
         run: |
           set -euo pipefail
-          # Offset versionCode by 10000 so the universal APK always upgrades cleanly
-          # over any older universal (1..999) or split-per-ABI (1000+N / 2000+N) build.
-          BUILD_NUMBER=$((10000 + ${{ github.run_number }}))
-          echo "Build universal APK (build number: $BUILD_NUMBER)..."
+          # Monotonic epoch-minute versionCode (~29,977,xxx, safely below Android max 2,147,483,647)
+          # Prevents INSTALL_FAILED_VERSION_DOWNGRADE when migrating from another repo or rerun.
+          BUILD_NUMBER=$(( $(date +%s) / 60 ))
+          echo "Build universal APK (applicationId: com.kco4p.xbtunnel, build number: $BUILD_NUMBER)..."
           flutter build apk --release \
             --target-platform android-arm,android-arm64 \
             --build-number="$BUILD_NUMBER" \
@@ -250,7 +277,12 @@ jobs:
           APK="build/app/outputs/flutter-apk/app-universal-release.apk"
 
           echo "=== Badging ==="
-          "$BUILD_TOOLS/aapt2" dump badging "$APK" | grep -E "^package:|^sdkVersion:|^targetSdkVersion:|^application-label:|^application-icon-|^native-code:"
+          BADGING="$("$BUILD_TOOLS/aapt2" dump badging "$APK")"
+          echo "$BADGING" | grep -E "^package:|^sdkVersion:|^targetSdkVersion:|^application-label:|^application-icon-|^native-code:"
+          echo "$BADGING" | grep -q "package: name='com.kco4p.xbtunnel'" || {
+            echo "ERROR: Unexpected package name in APK badging!"
+            exit 1
+          }
 
           echo "=== Manifest check ==="
           "$BUILD_TOOLS/aapt2" dump xmltree --file AndroidManifest.xml "$APK" | grep -E "extractNativeLibs|package=|V2rayVPNService|V2rayProxyOnlyService" || true
@@ -288,7 +320,12 @@ jobs:
           "$BUILD_TOOLS/zipalign" -c -v 4 "$APK" | tail -n 5
 
           echo "=== Signature check (fails build if invalid) ==="
-          "$BUILD_TOOLS/apksigner" verify --verbose --print-certs "$APK"
+          SIG_OUT="$("$BUILD_TOOLS/apksigner" verify --verbose --print-certs "$APK")"
+          echo "$SIG_OUT"
+          echo "$SIG_OUT" | grep -q "Verified using v2 scheme (APK Signature Scheme v2): true" || {
+            echo "ERROR: APK is missing a valid v2 signature!"
+            exit 1
+          }
 
           echo "=== SHA-256 ==="
           sha256sum "$APK"

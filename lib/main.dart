@@ -547,9 +547,9 @@ class _HomeScreenState extends State<HomeScreen>
   static const String _panelApiKey =
       "AIzaSyCVE6ZByoNGhZKUwAVNQjawrANrYbrScbw";
   static const String _broadcastUrl =
-      "https://raw.githubusercontent.com/meta-jeady/Versan/main/public/broadcast.json";
+      "https://raw.githubusercontent.com/meta-jeady/NOUVEAU-/main/public/broadcast.json";
   static const String _updateUrl =
-      "https://raw.githubusercontent.com/meta-jeady/Versan/main/public/app-update.json";
+      "https://raw.githubusercontent.com/meta-jeady/NOUVEAU-/main/public/app-update.json";
   static const int _threshold200Mo = 200 * 1024 * 1024; // 200 Mo en bytes
   static const int _threshold100Mo = 100 * 1024 * 1024; // 100 Mo en bytes
 
@@ -1851,7 +1851,7 @@ class _HomeScreenState extends State<HomeScreen>
   /// Ouvre l'URL de téléchargement de manière robuste (app fermée / navigateur externe)
   Future<void> _openDownloadUrl(String? rawUrl) async {
     // URL de secours si le JSON est vide ou invalide
-    const fallbackUrl = "https://github.com/meta-jeady/Versan/releases/latest";
+    const fallbackUrl = "https://github.com/meta-jeady/NOUVEAU-/releases/latest";
     final url = (rawUrl != null && rawUrl.trim().isNotEmpty)
         ? rawUrl.trim()
         : fallbackUrl;
@@ -3508,7 +3508,7 @@ class _HomeScreenState extends State<HomeScreen>
         pkg = info.packageName;
         if (pkg.isNotEmpty) _cachedPackageName = pkg;
       } catch (_) {
-        pkg = 'com.kco4p.kco4p_vpn';
+        pkg = 'com.kco4p.xbtunnel';
       }
     }
     if (pkg.isNotEmpty && !effectiveBlockedApps.contains(pkg)) {
