@@ -87,9 +87,12 @@ jobs:
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
+          set -euo pipefail
           if [ -n "$ANDROID_KEYSTORE_BASE64" ] && [ -n "$ANDROID_KEYSTORE_PASSWORD" ] && [ -n "$ANDROID_KEY_ALIAS" ] && [ -n "$ANDROID_KEY_PASSWORD" ]; then
             echo "Keystore persistant détecté → configuration de la signature release"
-            echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > android/app/release-keystore.jks
+            printf '%s' "$ANDROID_KEYSTORE_BASE64" | tr -d '[:space:]' | base64 -d > android/app/release-keystore.jks
+            keytool -list -keystore android/app/release-keystore.jks -storepass "$ANDROID_KEYSTORE_PASSWORD" -alias "$ANDROID_KEY_ALIAS" > /dev/null
+            echo "Keystore vérifié avec succès (alias: $ANDROID_KEY_ALIAS)"
             cat > android/key.properties << EOF
           storePassword=$ANDROID_KEYSTORE_PASSWORD
           keyPassword=$ANDROID_KEY_PASSWORD
@@ -97,7 +100,7 @@ jobs:
           storeFile=release-keystore.jks
           EOF
           else
-            echo "::warning::Secrets ANDROID_KEYSTORE_* manquants : signature debug utilisée (peut bloquer la mise à jour APK avec 'Application non installée')."
+            echo "::warning::Secrets ANDROID_KEYSTORE_BASE64 / ANDROID_KEYSTORE_PASSWORD / ANDROID_KEY_ALIAS / ANDROID_KEY_PASSWORD manquants : signature debug éphémère utilisée. Désinstallez toute ancienne version avant d'installer ce nouvel APK, ou configurez ces 4 secrets dans GitHub."
           fi
 
           if [ -f "android/app/build.gradle.kts" ]; then
@@ -135,7 +138,15 @@ jobs:
           if "useLegacyPackaging" not in t:
               t = t.replace(
                   "android {",
-                  "android {\n    packaging {\n        jniLibs {\n            useLegacyPackaging = true\n        }\n    }",
+                  (
+                      "android {\n"
+                      "    packaging {\n"
+                      "        jniLibs {\n"
+                      "            useLegacyPackaging = true\n"
+                      "            excludes += listOf(\"lib/x86/**\", \"lib/x86_64/**\")\n"
+                      "        }\n"
+                      "    }"
+                  ),
                   1,
               )
 
@@ -147,15 +158,20 @@ jobs:
                   "            keyPassword = keystoreProperties.getProperty(\"keyPassword\")\n"
                   "            storeFile = file(keystoreProperties.getProperty(\"storeFile\"))\n"
                   "            storePassword = keystoreProperties.getProperty(\"storePassword\")\n"
+                  "            enableV1Signing = true\n"
+                  "            enableV2Signing = true\n"
+                  "            enableV3Signing = true\n"
                   "        }\n"
                   "    }\n"
               )
               t = t.replace("    buildTypes {", signing_block + "    buildTypes {", 1)
-              updated = t.replace(
-                  'signingConfig = signingConfigs.getByName("debug")',
+              updated, count = re.subn(
+                  r'signingConfig\s*=\s*signingConfigs\.getByName\("debug"\)',
                   'signingConfig = signingConfigs.getByName("release")',
+                  t,
+                  count=1,
               )
-              if updated == t:
+              if count == 0:
                   raise SystemExit("ERROR: Failed to switch release signingConfig from debug to release in build.gradle.kts")
               t = updated
 
@@ -210,37 +226,78 @@ jobs:
           flutter analyze --no-fatal-infos --no-fatal-warnings
           flutter test
 
-      - name: Build APK Release (universal + split per ABI)
+      - name: Build Universal APK Release (arm64-v8a + armeabi-v7a)
         run: |
-          echo "Build universal APK (build number: ${{ github.run_number }})..."
-          flutter build apk --release --target-platform android-arm,android-arm64 --build-number=${{ github.run_number }} --obfuscate --split-debug-info=build/app/outputs/symbols
+          set -euo pipefail
+          # Offset versionCode by 10000 so the universal APK always upgrades cleanly
+          # over any older universal (1..999) or split-per-ABI (1000+N / 2000+N) build.
+          BUILD_NUMBER=$((10000 + ${{ github.run_number }}))
+          echo "Build universal APK (build number: $BUILD_NUMBER)..."
+          flutter build apk --release \
+            --target-platform android-arm,android-arm64 \
+            --build-number="$BUILD_NUMBER" \
+            --obfuscate \
+            --split-debug-info=build/app/outputs/symbols
           cp build/app/outputs/flutter-apk/app-release.apk build/app/outputs/flutter-apk/app-universal-release.apk
 
-          echo "Build split-per-ABI APKs (arm64-v8a + armeabi-v7a)..."
-          flutter build apk --release --split-per-abi --target-platform android-arm,android-arm64 --build-number=${{ github.run_number }} --obfuscate --split-debug-info=build/app/outputs/symbols
-
-      - name: Verify APK integrity, manifest, icon & signature
+      - name: Verify APK integrity, ABIs, alignment, manifest & signature
         run: |
+          set -euo pipefail
           SDK_ROOT="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
           BUILD_TOOLS="$(ls -d "$SDK_ROOT"/build-tools/* | sort -V | tail -n 1)"
           echo "Using build-tools: $BUILD_TOOLS"
           ls -lh build/app/outputs/flutter-apk/
-          for apk in build/app/outputs/flutter-apk/app-universal-release.apk build/app/outputs/flutter-apk/app-arm64-v8a-release.apk build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk; do
-            echo "=== Checking $apk ==="
-            "$BUILD_TOOLS/aapt2" dump badging "$apk" | grep -E "^package:|^sdkVersion:|^targetSdkVersion:|^application-label:|^application-icon-|^native-code:"
-            "$BUILD_TOOLS/aapt2" dump xmltree --file AndroidManifest.xml "$apk" | grep -E "extractNativeLibs|package=|V2rayVPNService|V2rayProxyOnlyService" || true
-            echo "--- Native libs (.so) ---"
-            unzip -l "$apk" | grep -E "lib/.*\.so$" || { echo "ERROR: Missing native .so libraries in $apk"; exit 1; }
-            "$BUILD_TOOLS/apksigner" verify --verbose "$apk" | head -n 15
-          done
+          APK="build/app/outputs/flutter-apk/app-universal-release.apk"
+
+          echo "=== Badging ==="
+          "$BUILD_TOOLS/aapt2" dump badging "$APK" | grep -E "^package:|^sdkVersion:|^targetSdkVersion:|^application-label:|^application-icon-|^native-code:"
+
+          echo "=== Manifest check ==="
+          "$BUILD_TOOLS/aapt2" dump xmltree --file AndroidManifest.xml "$APK" | grep -E "extractNativeLibs|package=|V2rayVPNService|V2rayProxyOnlyService" || true
+
+          echo "=== ABI consistency check ==="
+          python3 - "$APK" << 'PY'
+          import sys, zipfile
+          apk = sys.argv[1]
+          expected_abis = {"armeabi-v7a", "arm64-v8a"}
+          required_libs = {"libflutter.so", "libapp.so"}
+          by_abi = {}
+          with zipfile.ZipFile(apk, "r") as z:
+              for name in z.namelist():
+                  if name.startswith("lib/") and name.endswith(".so"):
+                      parts = name.split("/")
+                      if len(parts) == 3:
+                          by_abi.setdefault(parts[1], set()).add(parts[2])
+          print("Found ABIs:", {k: sorted(v) for k, v in sorted(by_abi.items())})
+          if set(by_abi.keys()) != expected_abis:
+              raise SystemExit(f"ERROR: Unexpected ABI set {sorted(by_abi.keys())}, expected {sorted(expected_abis)}")
+          for abi in expected_abis:
+              missing = required_libs - by_abi[abi]
+              if missing:
+                  raise SystemExit(f"ERROR: ABI {abi} is missing native libs: {sorted(missing)}")
+          if by_abi["armeabi-v7a"] != by_abi["arm64-v8a"]:
+              raise SystemExit(
+                  f"ERROR: Native lib mismatch between ABIs: "
+                  f"armeabi-v7a={sorted(by_abi['armeabi-v7a'])}, arm64-v8a={sorted(by_abi['arm64-v8a'])}"
+              )
+          if len(by_abi["arm64-v8a"]) < 3:
+              raise SystemExit("ERROR: Expected plugin native library (.so) in addition to libflutter.so/libapp.so")
+          PY
+
+          echo "=== Zipalign check ==="
+          "$BUILD_TOOLS/zipalign" -c -v 4 "$APK" | tail -n 5
+
+          echo "=== Signature check (fails build if invalid) ==="
+          "$BUILD_TOOLS/apksigner" verify --verbose --print-certs "$APK"
+
+          echo "=== SHA-256 ==="
+          sha256sum "$APK"
 
       - name: Create Release
         uses: softprops/action-gh-release@v2
         with:
           files: |
             build/app/outputs/flutter-apk/app-universal-release.apk
-            build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
-            build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk
           tag_name: v${{ github.run_number }}
           name: XB TUNNEL v${{ github.run_number }}
           generate_release_notes: true
