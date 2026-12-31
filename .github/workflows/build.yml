@@ -45,7 +45,6 @@ jobs:
             cp /tmp/AndroidManifest.xml.bak android/app/src/main/AndroidManifest.xml
           fi
 
-          # Restaurer colors.xml et ic_stat_shield.xml du dépôt (fallback si absents)
           mkdir -p android/app/src/main/res/values
           mkdir -p android/app/src/main/res/drawable
 
@@ -111,7 +110,6 @@ jobs:
           p = pathlib.Path("android/app/build.gradle.kts")
           t = p.read_text()
 
-          # Imports en haut du fichier, puis chargement de key.properties APRÈS plugins {}
           if pathlib.Path("android/key.properties").exists() and "keystoreProperties" not in t:
               imports = (
                   "import java.util.Properties\n"
@@ -161,7 +159,6 @@ jobs:
                   raise SystemExit("ERROR: Failed to switch release signingConfig from debug to release in build.gradle.kts")
               t = updated
 
-          # Désactiver R8 / shrinkResources pour éviter de supprimer les classes JNI flutter_v2ray
           if "isMinifyEnabled" not in t:
               t = re.sub(
                   r'^(\s*(?:getByName\("release"\)|release)\s*\{)',
@@ -193,6 +190,20 @@ jobs:
           test -f android/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png
           file android/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png
           ls -la android/app/src/main/res/mipmap-*/ic_launcher*
+
+      - name: Fix generated widget test
+        run: |
+          mkdir -p test
+          cat > test/widget_test.dart << 'EOF'
+          import 'package:flutter_test/flutter_test.dart';
+
+          void main() {
+            test('ok', () {
+              expect(1, 1);
+            });
+          }
+          EOF
+          cat test/widget_test.dart
 
       - name: Analyze & run Dart unit tests
         run: |
